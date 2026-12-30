@@ -10,7 +10,7 @@ VAR=${IMMICH_VAR_DIR:-/var/lib/immich}
 RUN=${IMMICH_RUN_DIR:-/run/immich}
 ROOTFS=$APP/rootfs
 DB_PORT=15432 REDIS_PORT=16379 ML_PORT=13003
-SUPERVISORS=() HELPERS=()
+SUPERVISORS=() HELPERS=() LIBRARY=''
 export LC_ALL=C.UTF-8
 
 log() { printf '[immich] %s\n' "$*"; }
@@ -33,7 +33,7 @@ load_env_file "$REPO/versions.env"
 if [[ -f $REPO/config.env ]]; then load_env_file "$REPO/config.env"; else load_env_file "$REPO/config.example.env"; fi
 SERVER_PORT=${IMMICH_INTERNAL_PORT:-12283}
 # valores del lanzador, que no se pasan a Immich
-LAUNCHER_KEYS=' IMMICH_PORT IMMICH_HOST LAN_ACCESS UPLOAD_LOCATION EXTERNAL_LIBRARIES ML_DEVICE IMMICH_VERSION POSTGRES_TAG DB_HOSTNAME DB_PORT DB_URL DB_USERNAME DB_PASSWORD DB_DATABASE_NAME DB_DATA_LOCATION REDIS_HOSTNAME REDIS_PORT REDIS_PASSWORD PATH HOME '
+LAUNCHER_KEYS=' IMMICH_PORT IMMICH_HOST LAN_ACCESS UPLOAD_LOCATION EXTERNAL_LIBRARIES ML_DEVICE WSL_DISTRO IMMICH_VERSION POSTGRES_TAG DB_HOSTNAME DB_PORT DB_URL DB_USERNAME DB_PASSWORD DB_DATABASE_NAME DB_DATA_LOCATION REDIS_HOSTNAME REDIS_PORT REDIS_PASSWORD PATH HOME '
 
 to_linux_path() {
   case $1 in
@@ -42,8 +42,8 @@ to_linux_path() {
     *) die "Ruta no válida: '$1'. Usa una ruta completa, por ejemplo D:\\Immich" ;;
   esac
 }
-library_dir() {
-  if [[ -n ${CFG[UPLOAD_LOCATION]:-} ]]; then to_linux_path "${CFG[UPLOAD_LOCATION]}"; else echo "$VAR/library"; fi
+library_dir() { # library_dir [CARPETA]: por defecto la de config.env; "-" es la de dentro de la distribución
+  if [[ ${1:-} == - ]]; then echo "$VAR/library"; elif [[ -n ${1:-} ]]; then to_linux_path "$1"; elif [[ -n ${CFG[UPLOAD_LOCATION]:-} ]]; then to_linux_path "${CFG[UPLOAD_LOCATION]}"; else echo "$VAR/library"; fi
 }
 secret() { # secret NOMBRE: contraseña aleatoria, creada una sola vez
   local file=$VAR/secrets/$1
@@ -73,7 +73,8 @@ install_packages() {
   { apt-get update -qq && apt-get install -y -qq --no-install-recommends "${missing[@]}" >/dev/null; } || ok=''
   [[ -z $created ]] || rm -f /usr/sbin/policy-rc.d
   [[ -n $ok ]] || die "apt no pudo instalar los paquetes. Revisa la conexión a internet y vuelve a intentarlo."
-  systemctl disable redis-server >/dev/null 2>&1 || true
+  # solo si lo acaba de instalar este script: si ya estaba, lo usa otra aplicación
+  if [[ " ${missing[*]} " == *' redis-server '* ]]; then systemctl disable redis-server >/dev/null 2>&1 || true; fi
 }
 install_crane() {
   local version=${CFG[CRANE_VERSION]} arch sum tmp
@@ -132,7 +133,7 @@ has_nvidia() { [[ -e /dev/dxg && -x /usr/lib/wsl/lib/nvidia-smi ]] && /usr/lib/w
 ml_device() {
   local device=${CFG[ML_DEVICE]:-auto}
   if [[ $device == auto ]]; then if has_nvidia; then device=cuda; else device=cpu; fi; fi
-  case $device in cpu | cuda | off) echo "$device" ;; *) die "ML_DEVICE debe ser auto, cpu, cuda u off" ;; esac
+  case $device in cpu | cuda | openvino | off) echo "$device" ;; *) die "ML_DEVICE debe ser auto, cpu, cuda, openvino u off" ;; esac
 }
 rootfs_env() { sed -n "s/^$2=//p" "$(readlink -f "$ROOTFS/$1").env"; }
 
@@ -153,11 +154,18 @@ cmd_install() {
   fetch_rootfs server "ghcr.io/immich-app/immich-server:$version"
   case $device in
     cpu) fetch_rootfs ml "ghcr.io/immich-app/immich-machine-learning:$version" ;;
-    cuda) fetch_rootfs ml "ghcr.io/immich-app/immich-machine-learning:$version-cuda" ;;
+    cuda | openvino) fetch_rootfs ml "ghcr.io/immich-app/immich-machine-learning:$version-$device" ;;
     off) rm -f "${ROOTFS:?}/ml" ;;
   esac
   prune_rootfs
   log "Instalado Immich $(rootfs_env server IMMICH_SOURCE_REF) (reconocimiento: $device)"
+}
+
+cmd_uninstall() { # quita los programas; los datos y los paquetes de Ubuntu se quedan
+  [[ $EUID == 0 ]] || die "Hay que ejecutarlo como root"
+  (cmd_stop)
+  rm -rf "${APP:?}"
+  log "Programas de Immich borrados. Tus datos siguen en $VAR"
 }
 
 # ---------- ejecución ----------
@@ -326,8 +334,10 @@ prepare_run() {
   [[ -z $(supervisor_pid) ]] || die "Immich está en marcha. Detenlo primero."
   local port
   for port in $DB_PORT $REDIS_PORT $ML_PORT "$SERVER_PORT"; do port_free "$port" || die "El puerto $port ya está en uso en WSL"; done
-  LIBRARY=$(library_dir)
-  mkdir -p "$LIBRARY"
+  LIBRARY=$(library_dir "$LIBRARY")
+  if [[ $LIBRARY == "$VAR/library" ]]; then mkdir -p "$LIBRARY"; fi
+  # sin crearla: si el disco no está conectado, Immich empezaría sobre una carpeta vacía
+  [[ -d $LIBRARY ]] || die "No existe la carpeta de fotos ${CFG[UPLOAD_LOCATION]:-$LIBRARY}. Conecta el disco, o créala si es nueva."
   DB_SECRET=$(secret db) REDIS_SECRET=$(secret redis)
   rm -rf "${RUN:?}"
   mkdir -p "$RUN"
@@ -342,6 +352,8 @@ start_database() {
 cmd_start() {
   if [[ -d $RUN ]]; then log "Immich ya estaba en marcha; se reinicia"; (cmd_stop); fi
   prepare_run
+  # copia junto a los datos, para recuperarla si se reinstala la aplicación
+  if [[ -f $REPO/config.env ]]; then (umask 077; cp "$REPO/config.env" "$VAR/config.env"); fi
   trap 'shutdown_all; log "Immich detenido"' EXIT
   trap 'exit 0' HUP INT TERM PIPE
   if [[ ${1:-} == --watch-stdin ]]; then
@@ -387,12 +399,15 @@ with_database() { # ejecuta una función con solo la base de datos en marcha
 
 # ---------- copias y migración ----------
 dump_database() {
-  local file old
-  file=$VAR/backups/immich-$(rootfs_env server IMMICH_SOURCE_REF)-$(date +%Y%m%dT%H%M%S).sql.gz
+  local file old dir=$VAR/backups
+  # con las fotos en otro disco, la copia va con ellas: así sobrevive si se borra la distribución
+  if [[ -n ${CFG[UPLOAD_LOCATION]:-} ]]; then dir=$(library_dir)/backups; fi
+  mkdir -p "$dir"
+  file=$dir/immich-$(rootfs_env server IMMICH_SOURCE_REF)-$(date +%Y%m%dT%H%M%S).sql.gz
   pg_tool pg_dump --clean --if-exists -d immich | gzip >"$file.partial"
   mv "$file.partial" "$file"
   # conserva las 5 copias más recientes
-  while IFS= read -r old; do rm -f "${VAR:?}/backups/${old:?}"; done < <(cd "$VAR/backups" && ls -1t -- *.sql.gz | tail -n +6)
+  while IFS= read -r old; do rm -f "${dir:?}/${old:?}"; done < <(cd "$dir" && ls -1t -- immich-v*.sql.gz | tail -n +6)
   log "Copia de la base de datos: $file"
 }
 cmd_backup() {
@@ -408,6 +423,7 @@ count_users() {
 }
 incoming_dir() { # carpeta de destino de la migración: data o el nombre de una biblioteca externa
   if [[ $1 == data ]]; then library_dir; return; fi
+  if [[ $1 == @models ]]; then echo "$VAR/models"; return; fi
   [[ $1 =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || die "Nombre no válido: $1"
   echo "$VAR/external/$1"
 }
@@ -437,21 +453,73 @@ cmd_receive_db() {
     die "La copia de la base de datos de Docker está incompleta"
   mv "$VAR/migration/docker.sql.partial" "$VAR/migration/docker.sql"
 }
+cmd_user_count() {
+  if [[ -s $VAR/postgres/PG_MAJOR ]]; then with_database print_users; else echo usuarios=0; fi
+}
+print_users() { echo "usuarios=$(count_users)"; }
+writable() { # writable CARPETA: comprueba que se puede escribir, sin dejar rastro
+  local probe
+  probe=$(mktemp "$1/.immich-prueba.XXXXXX" 2>/dev/null) || die "No se puede escribir en $1. Revisa que el disco esté conectado y sus permisos."
+  rm -f "${probe:?}"
+}
+cmd_check_library() { # la carpeta de fotos que ya usa Docker se ve bien desde WSL
+  local dir name found=''
+  dir=$(library_dir "$1")
+  [[ -d $dir ]] || die "WSL no ve la carpeta de fotos $1. Revisa que el disco esté conectado."
+  for name in upload library thumbs; do if [[ -d $dir/$name ]]; then found=1; fi; done
+  [[ -n $found ]] || die "$1 no parece una biblioteca de Immich: no contiene upload, library ni thumbs."
+  writable "$dir"
+  log "La carpeta de fotos $1 es accesible; se usará tal cual"
+}
+cmd_check_new() { # una biblioteca nueva no puede empezar sobre fotos que ya existen
+  local dir
+  dir=$(library_dir "$1")
+  mkdir -p "$dir" || die "No se puede crear la carpeta $1"
+  [[ -z $(find "$dir" -mindepth 1 -type f ! -name .immich -print -quit) ]] ||
+    die "La carpeta ${1/#-/$dir} ya contiene archivos. Elige una vacía, o importa tu Immich de Docker si son sus fotos."
+  writable "$dir"
+}
 check_empty() {
   local users
   users=$(count_users)
-  [[ $users == 0 ]] || die "Este Immich ya tiene $users usuario(s). La migración los reemplazaría, así que no se ha tocado nada."
-  log "El Immich nuevo está vacío; se puede migrar"
+  [[ $users == 0 ]] || die "Este Immich ya tiene $users usuario(s). La importación los reemplazaría, así que no se ha tocado nada."
+  log "El Immich nuevo está vacío; se puede importar"
 }
-import_database() {
+reset_database() { pg_tool psql -d postgres -v ON_ERROR_STOP=1 -q -c 'DROP DATABASE immich WITH (FORCE)' -c 'CREATE DATABASE immich'; }
+check_photos() { # check_photos RUTA_EN_DOCKER: las fotos que cita la base de datos están en la carpeta
+  local path table=asset total=0 missing=0
+  if [[ $(pg_tool psql -d immich -Atc "select to_regclass('public.asset') is null") == t ]]; then table=assets; fi # antes de la 1.137
+  while IFS= read -r path; do
+    case $path in
+      "$1"/*) path=${path#"$1"/} ;;
+      upload/*) path=${path#upload/} ;;
+      *) continue ;;
+    esac
+    total=$((total + 1))
+    if [[ ! -f $LIBRARY/$path ]]; then missing=$((missing + 1)); fi
+  done < <(pg_tool psql -d immich -Atc "select \"originalPath\" from $table where not \"isExternal\" order by random() limit 300")
+  log "Comprobadas $total fotos al azar: faltan $missing"
+  ((missing * 2 <= total)) || return 1
+  if ((missing)); then log "Esas fotos tampoco estaban en la carpeta que usa Docker"; fi
+}
+import_database() { # import_database RUTA_EN_DOCKER
   check_empty
-  pg_tool psql -d postgres -v ON_ERROR_STOP=1 -q -c 'DROP DATABASE immich WITH (FORCE)' -c 'CREATE DATABASE immich'
+  reset_database
   log "Restaurando la base de datos de Docker"
   # mismo ajuste de search_path que indica la documentación de Immich
   if ! sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
     "$VAR/migration/docker.sql" | pg_tool psql -d immich -q --single-transaction -v ON_ERROR_STOP=1 >"$VAR/logs/import.log" 2>&1; then
     tail -n 20 "$VAR/logs/import.log"
     die "No se pudo restaurar la base de datos. Tus datos de Docker siguen intactos."
+  fi
+  if ! check_photos "$1"; then
+    reset_database
+    die "La base de datos no se corresponde con las fotos de $LIBRARY. No se ha importado nada."
+  fi
+  # Quick Sync y VAAPI no funcionan dentro de WSL2; con ellos activados fallaría la conversión de vídeos
+  if [[ $(pg_tool psql -d immich -Atc "update system_metadata set value = jsonb_set(value, '{ffmpeg,accel}', '\"disabled\"')
+    where key = 'system-config' and value #>> '{ffmpeg,accel}' in ('qsv', 'vaapi', 'rkmpp') returning 'cambiado'" | head -n1) == cambiado ]]; then
+    log "La conversión de vídeos usará el procesador: la aceleración que tenías no funciona en WSL2"
   fi
   log "Base de datos restaurada: $(count_users) usuario(s) y $(pg_tool psql -d immich -Atc 'select count(*) from asset' 2>/dev/null || echo '?') fotos o vídeos"
 }
@@ -473,6 +541,13 @@ case $command in
   receive-db) cmd_receive_db ;;
   count-files) cmd_count_files "$1" ;;
   free-bytes) cmd_free_bytes ;;
-  import-db) with_database import_database ;;
-  *) die "Uso: immichctl install|start|stop|status|backup|version" ;;
+  import-db) # import-db RUTA_EN_DOCKER CARPETA_DE_FOTOS
+    LIBRARY=$2
+    with_database import_database "$1"
+    ;;
+  check-library) cmd_check_library "$1" ;;
+  check-new) cmd_check_new "$1" ;;
+  user-count) cmd_user_count ;;
+  uninstall) cmd_uninstall ;;
+  *) die "Uso: immichctl install|uninstall|start|stop|status|backup|version" ;;
 esac

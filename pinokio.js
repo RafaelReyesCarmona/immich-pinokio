@@ -10,7 +10,8 @@ module.exports = {
     const busy = [
       ["install.js", "Instalando"],
       ["update.js", "Actualizando"],
-      ["migrate.js", "Migrando desde Docker"],
+      ["library.js", "Preparando la biblioteca"],
+      ["uninstall.js", "Quitando los programas"],
       ["backup.js", "Copiando la base de datos"],
       ["stop.js", "Deteniendo"],
     ].find(([script]) => info.running(script))
@@ -18,6 +19,11 @@ module.exports = {
 
     if (!info.exists("cache/installed")) {
       return [{ default: true, icon: "fa-solid fa-plug", text: "Instalar", href: "install.js" }]
+    }
+    const settings = { icon: "fa-solid fa-gear", text: "Configuración", href: "config.js" }
+    const uninstall = {
+      icon: "fa-solid fa-trash", text: "Quitar programas", href: "uninstall.js",
+      confirm: "Se borran los programas de Immich para liberar espacio. Tus fotos y tu base de datos se conservan. ¿Continuar?",
     }
     if (info.running("start.js")) {
       const local = info.local("start.js")
@@ -28,12 +34,17 @@ module.exports = {
       }
       return [{ ...terminal, default: true }, stop]
     }
+    if (!info.exists("cache/library")) {
+      return [
+        { default: true, icon: "fa-solid fa-images", text: "Importar o empezar de cero", href: "library.js" },
+        settings, uninstall,
+      ]
+    }
     return [
       { default: true, icon: "fa-solid fa-power-off", text: "Iniciar", href: "start.js" },
-      { icon: "fa-brands fa-docker", text: "Migrar desde Docker", href: "migrate.js" },
       { icon: "fa-solid fa-rotate", text: "Actualizar", href: "update.js" },
       { icon: "fa-solid fa-database", text: "Copiar base de datos", href: "backup.js" },
-      { icon: "fa-solid fa-gear", text: "Configuración", href: "config.js" },
+      settings, uninstall,
     ]
   },
 }

@@ -4,39 +4,49 @@ Lanzador de [Pinokio](https://pinokio.co) que instala y ejecuta [Immich](https:/
 
 ## Cómo funciona
 
-- Crea una distribución WSL propia, `immich-pinokio`, con Ubuntu 24.04. No toca las que ya tengas.
+- Usa una distribución WSL que ya tengas (Ubuntu 24.04 o Debian 12, o posterior) para ahorrar espacio. Si no tienes ninguna, o lo prefieres, crea una propia, `immich-pinokio`.
 - Descarga los binarios oficiales que publica Immich (servidor, reconocimiento y PostgreSQL 19 con VectorChord) y los ejecuta directamente como procesos de Linux, aislados con `bubblewrap`. Immich solo los publica como imágenes de contenedor, así que se descargan de ahí y se extraen, sin compilar nada.
 - La cola de trabajos usa el Redis de Ubuntu.
-- Pinokio instala, inicia, detiene, actualiza y migra.
+- Pinokio instala, importa tu Immich de Docker, inicia, detiene y actualiza.
 
 ## Instalar
 
 Necesitas Windows 10 u 11 de 64 bits, 6 GB de RAM o más, y unos 10 GB libres además de tus fotos.
 
 1. En Pinokio, abre **Discover → Download from URL** y pega la dirección de este repositorio.
-2. Pulsa **Instalar**. Si falta WSL2, Windows pedirá permiso para instalarlo; después reinicia y vuelve a pulsar **Instalar**.
-3. Si ya usabas Immich con Docker, **no lo inicies todavía**: migra primero.
+2. Pulsa **Instalar** y elige la distribución WSL. Si falta WSL2, Windows pedirá permiso para instalarlo; después reinicia y vuelve a pulsar **Instalar**.
+3. Pulsa **Importar o empezar de cero**. Primero revisa cómo está montado Immich en Docker, te lo muestra y pregunta qué quieres hacer. Hasta que contestes no cambia nada.
 4. Pulsa **Iniciar** y luego **Abrir Immich**.
 
-La primera vez que uses la búsqueda o las caras se descargan los modelos de IA (unos 2,5 GB). Si esa descarga se corta, detén e inicia Immich.
+La primera vez que uses la búsqueda o las caras se descargan los modelos de IA que falten (hasta 2,5 GB). Si esa descarga se corta, detén e inicia Immich.
 
-## Migrar desde Docker
+## Compartir una distribución WSL con otras aplicaciones
 
-Conserva usuarios, contraseñas, álbumes, caras, fotos y vídeos, aunque estén en volúmenes gestionados por Docker.
+Immich se instala en `/opt/immich` y guarda sus datos en `/var/lib/immich`. Si faltan, añade los paquetes `bubblewrap`, `redis-server`, `python3`, `curl`, `ca-certificates` y `procps` de Ubuntu. No cambia `/etc/wsl.conf`, no reinicia la distribución y no toca un Redis que ya estuviera instalado. Usa los puertos 12283, 15432, 16379 y 13003, y avisa si alguno está ocupado.
 
-1. Comprueba en tu Immich de Docker que la versión es la 1.133 o posterior.
-2. Deja Docker Desktop abierto, con Immich y su base de datos creados.
-3. En Pinokio pulsa **Migrar desde Docker** y espera a `MIGRACIÓN TERMINADA`.
-4. Pulsa **Iniciar** y revisa tus fotos.
+**No ejecutes `wsl --unregister` sobre esa distribución**: borraría la base de datos de Immich además de la otra aplicación. Si la otra aplicación crea y gestiona ella misma la distribución, desinstalarla puede tener el mismo efecto; en ese caso es más seguro crear una propia.
 
-Qué hace: comprueba versiones y espacio, para el servidor de Immich en Docker, copia la base de datos y todos los archivos, cuenta que no falte ninguno y restaura en el Immich nuevo. Los volúmenes de Docker se leen en modo de solo lectura y **no se borran**. Durante la migración necesitas espacio para una segunda copia de las fotos.
+## Importar desde Docker
 
-- Si algo falla, tu Immich de Docker sigue igual: vuelve a arrancarlo con `docker start immich_server`.
-- Solo migra si el Immich nuevo no tiene usuarios. Nunca reemplaza datos.
-- Las bibliotecas externas que sean carpetas de Windows se siguen leyendo de su sitio. Las que estén en volúmenes se copian.
+Conserva usuarios, contraseñas, álbumes, caras, fotos y vídeos. Necesitas la versión 1.133 o posterior de Immich y Docker Desktop abierto.
+
+| Qué tenías en Docker | Qué hace |
+| --- | --- |
+| Fotos en una carpeta de Windows, como `D:\immich\library` | Se siguen usando ahí, sin copiarlas |
+| Fotos en un volumen de Docker | Se copian y se cuenta que no falte ninguna |
+| Base de datos | Se copia siempre, y se comprueba con una muestra que corresponde a las fotos |
+| Modelos de IA | Se copian, para no descargarlos otra vez |
+| Bibliotecas externas | Las carpetas de Windows se siguen usando; los volúmenes se copian |
+| Puerto, zona horaria y aceleración | Pasan a `config.env` |
+
+El Immich de Docker queda parado y sin arranque automático. Sus volúmenes no se borran. Si la importación falla, vuelve a arrancar solo.
+
+- **Si las fotos están en una carpeta de Windows, los dos Immich comparten esa carpeta. No los tengas abiertos a la vez.** Para volver a Docker, detén este y ejecuta `docker update --restart=always immich_server` y `docker start immich_server`. Lo que hayas subido entretanto no aparecerá allí.
+- Solo importa si el Immich nuevo no tiene usuarios. Nunca reemplaza datos.
 - Si tienes varios contenedores de Immich, indica cuáles en las variables `IMMICH_DOCKER_SERVER` y `IMMICH_DOCKER_DATABASE`.
+- Cuando todo esté comprobado, puedes ejecutar `docker compose down` en la carpeta de tu instalación antigua. **No añadas `-v`**, que borra la base de datos antigua, hasta tener una copia de seguridad.
 
-Docker puede volver a arrancar su Immich al reiniciar el PC y ocupar el puerto 2283. Cuando todo esté comprobado, ejecuta `docker compose down` en la carpeta de tu instalación antigua. **No añadas `-v`**, que borra los volúmenes, hasta tener una copia de seguridad.
+Una biblioteca nueva solo puede empezar en una carpeta vacía, para no mezclarse con fotos de otro Immich.
 
 ## Usarlo desde el móvil
 
@@ -46,14 +56,14 @@ Al iniciar, el terminal muestra la dirección para la aplicación móvil, por ej
 
 | Qué | Dónde |
 | --- | --- |
-| Fotos y vídeos | `\\wsl.localhost\immich-pinokio\var\lib\immich\library` |
-| Base de datos | `\\wsl.localhost\immich-pinokio\var\lib\immich\postgres` |
-| Copias de la base de datos | `\\wsl.localhost\immich-pinokio\var\lib\immich\backups` y `library\backups` |
-| Registros | `\\wsl.localhost\immich-pinokio\var\lib\immich\logs` |
+| Fotos y vídeos | La carpeta de `UPLOAD_LOCATION`, por ejemplo `D:\immich\library`. Si está vacío, `\\wsl.localhost\<distribución>\var\lib\immich\library` |
+| Base de datos | `\\wsl.localhost\<distribución>\var\lib\immich\postgres` |
+| Copias de la base de datos | La carpeta `backups` junto a las fotos |
+| Registros | `\\wsl.localhost\<distribución>\var\lib\immich\logs` |
 
-Mira estas carpetas, pero no cambies nada en ellas a mano. Para guardar las fotos en otro disco, usa `UPLOAD_LOCATION` en **Configuración**.
+`<distribución>` es la que elegiste al instalar; está en `WSL_DISTRO`, en **Configuración**. Mira estas carpetas, pero no cambies nada en ellas a mano.
 
-Borrar la aplicación en Pinokio no borra las fotos. Solo se eliminan con `wsl --unregister immich-pinokio`, que lo **borra todo sin vuelta atrás**.
+**Quitar programas** libera unos 5 GB y conserva las fotos y la base de datos. Borrar la aplicación en Pinokio tampoco borra tus datos: al reinstalarla en la misma distribución se recuperan junto con la configuración.
 
 Haz copias de seguridad de la carpeta de fotos además de la base de datos: una sin la otra no basta.
 
@@ -63,22 +73,30 @@ Detén Immich y pulsa **Actualizar**. Primero copia la base de datos y después 
 
 ## Tarjeta gráfica
 
-Con `ML_DEVICE=auto` se usa la versión CUDA si WSL detecta una tarjeta NVIDIA (descarga de unos 2,8 GB). Basta con el controlador normal de Windows. Pon `cpu` para no usarla y pulsa **Actualizar**.
+`ML_DEVICE` decide cómo se reconocen caras y contenidos. Al importar se mantiene lo que usabas en Docker. Tras cambiarlo, pulsa **Actualizar**.
+
+- `auto`: NVIDIA si WSL la detecta y, si no, el procesador.
+- `cuda`: NVIDIA. Basta con el controlador normal de Windows.
+- `openvino`: gráfica Intel. Si WSL no la ve, usa el procesador.
+- `cpu` u `off`: solo procesador, o sin reconocimiento.
+
+Los vídeos se convierten con el procesador. [Immich no admite Quick Sync en WSL2](https://docs.immich.app/features/hardware-transcoding), así que la importación desactiva Quick Sync y VAAPI si los tenías.
 
 ## Problemas frecuentes
 
 - **El puerto 2283 está ocupado**: el Immich de Docker sigue abierto. Detenlo o cambia `IMMICH_PORT`.
 - **Biblioteca externa no válida**: el disco de esa carpeta no está conectado. Immich no arranca hasta que lo esté, para no dar por perdidas esas fotos.
-- **No se cierra o no arranca**: ejecuta `wsl --terminate immich-pinokio` e inicia de nuevo.
+- **No existe la carpeta de fotos**: conecta el disco en el que está y vuelve a iniciar.
+- **No se cierra o no arranca**: pulsa **Detener** e inicia de nuevo. Si no basta, `wsl --shutdown` reinicia WSL entero, incluidas las demás aplicaciones que lo usen.
 
 ## Estado de las pruebas
 
-Probado en Ubuntu 24.04 con Immich 4.0.1: instalación, arranque, parada, actualización, fotos, vídeo, caras, búsqueda inteligente y migración desde un Immich 2.7.5 con PostgreSQL 14. Las órdenes `wsl.exe` y `docker` se simularon en esas pruebas. **Falta probarlo en un Windows real** con Pinokio, Docker Desktop y tarjeta NVIDIA.
+Probado en Ubuntu 24.04 con Immich 4.0.1: instalación, arranque, parada, actualización, fotos, vídeo, caras, búsqueda inteligente, reinstalación e importación desde un Immich 2.7.5 con PostgreSQL 14, con las fotos en una carpeta de Windows y en un volumen. Las órdenes `wsl.exe` y `docker` se simularon en esas pruebas. **Falta probarlo en un Windows real** con Pinokio, Docker Desktop y tarjetas NVIDIA o Intel.
 
 ## Desarrollo
 
 - `wsl/immichctl`: instala y ejecuta Immich dentro de Linux.
-- `windows/bridge.js`: crea la distribución, abre el puerto a la red y migra.
+- `windows/bridge.js`: elige o crea la distribución, abre el puerto a la red, revisa Docker e importa.
 - `versions.env`: versiones y sumas de comprobación fijadas.
 - `node --test test/launcher.test.js`: pruebas rápidas del lanzador.
 
