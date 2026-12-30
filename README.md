@@ -13,10 +13,29 @@ Lanzador de [Pinokio](https://pinokio.co) que instala y ejecuta [Immich](https:/
 
 Necesitas Windows 10 u 11 de 64 bits, 6 GB de RAM o más, y unos 10 GB libres además de tus fotos.
 
-1. En Pinokio, abre **Discover → Download from URL** y pega la dirección de este repositorio.
+1. En Pinokio, abre **Discover → Download from URL**, pega la dirección de este repositorio y pulsa **Install**.
+
+   <img src="docs/img/descargar-en-pinokio.png" alt="Pinokio muestra Immich (WSL2, sin Docker) y el botón Install" width="520">
+
 2. Pulsa **Instalar** y elige la distribución WSL. Si falta WSL2, Windows pedirá permiso para instalarlo; después reinicia y vuelve a pulsar **Instalar**.
+
+   <img src="docs/img/elegir-distribucion.png" alt="Pregunta ¿Dónde instalo Immich? con Ubuntu-24.04 elegida" width="520">
+
+   La descarga tarda varios minutos y el terminal va mostrando por dónde va.
+
+   <img src="docs/img/instalando.png" alt="Terminal de Pinokio descargando PostgreSQL y el servidor de Immich" width="760">
+
 3. Pulsa **Importar o empezar de cero**. Primero revisa cómo está montado Immich en Docker, te lo muestra y pregunta qué quieres hacer. Hasta que contestes no cambia nada.
-4. Pulsa **Iniciar** y luego **Abrir Immich**.
+
+   <img src="docs/img/importar-o-empezar.png" alt="Resumen del Immich encontrado en Docker y la opción de importarlo" width="520">
+
+   Si importas, espera a que aparezca `IMPORTACIÓN TERMINADA`.
+
+   <img src="docs/img/importacion-terminada.png" alt="Terminal con el mensaje IMPORTACIÓN TERMINADA y el menú con el botón Iniciar" width="760">
+
+4. Pulsa **Iniciar** y, cuando aparezca en el menú, **Abrir Immich**.
+
+   <img src="docs/img/immich-en-marcha.png" alt="Immich en marcha, con Abrir Immich, Terminal y Detener en el menú" width="760">
 
 La primera vez que uses la búsqueda o las caras se descargan los modelos de IA que falten (hasta 2,5 GB). Si esa descarga se corta, detén e inicia Immich.
 
@@ -51,6 +70,8 @@ Una biblioteca nueva solo puede empezar en una carpeta vacía, para no mezclarse
 ### Preparar la base de datos: quitar pgvecto.rs
 
 Si el lanzador dice «Su base de datos aún usa pgvecto.rs», la extensión antigua `vectors` sigue instalada en la base de datos de Docker. Puede ocurrir aunque Immich ya use su sustituta, VectorChord, porque la imagen `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0` incluye las dos. Aquí se usa PostgreSQL 19 sin pgvecto.rs, así que hay que quitarla antes de importar.
+
+<img src="docs/img/aviso-pgvecto.png" alt="Aviso de que no se puede importar porque la base de datos aún usa pgvecto.rs" width="520">
 
 **1. Comprueba qué imagen usa la base de datos**
 
@@ -144,7 +165,9 @@ Los vídeos se convierten con el procesador. [Immich no admite Quick Sync en WSL
 
 ## Estado de las pruebas
 
-Probado en Ubuntu 24.04 con Immich 4.0.1: instalación, arranque, parada, actualización, fotos, vídeo, caras, búsqueda inteligente, reinstalación e importación desde un Immich 2.7.5 con PostgreSQL 14, con las fotos en una carpeta de Windows y en un volumen. Las órdenes `wsl.exe` y `docker` se simularon en esas pruebas. **Falta probarlo en un Windows real** con Pinokio, Docker Desktop y tarjetas NVIDIA o Intel.
+- **En un Windows real**, con Pinokio y Docker Desktop: instalación en una distribución Ubuntu 24.04 ya existente, importación desde Immich 4.0.0 con 6975 fotos y vídeos en una carpeta de Windows, y arranque de Immich 4.0.1 con la versión OpenVINO del reconocimiento.
+- **En Ubuntu 24.04, simulando `wsl.exe` y `docker`**: parada, actualización, reinstalación, subida de fotos y vídeo, caras, búsqueda inteligente e importación desde Immich 2.7.5 con las fotos en un volumen.
+- **Sin probar**: creación de una distribución propia en Windows, tarjetas NVIDIA y si OpenVINO llega a usar la gráfica Intel desde WSL2.
 
 ## Desarrollo
 
