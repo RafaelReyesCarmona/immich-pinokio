@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Immich sin Docker, en Windows con Pinokio</title>
+<meta name="description" content="Lanzador no oficial de Pinokio que ejecuta Immich en Windows con WSL2, sin Docker. Importa tu biblioteca de Docker sin mover las fotos.">
+<meta name="theme-color" content="#0d3a75">
+<link rel="canonical" href="https://rafaelreyescarmona.github.io/immich-pinokio/">
+<link rel="icon" href="img/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="Immich en Windows, sin Docker">
+<meta property="og:description" content="Se instala desde Pinokio e importa tu biblioteca de Docker sin mover las fotos. Proyecto no oficial.">
+<meta property="og:url" content="https://rafaelreyescarmona.github.io/immich-pinokio/">
+<meta property="og:image" content="https://rafaelreyescarmona.github.io/immich-pinokio/img/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+
+<header class="hero">
+  <nav class="wrap" aria-label="Principal">
+    <a class="brand" href="#">Immich sin Docker</a>
+    <div class="links">
+      <a href="#importar">Importar</a>
+      <a href="#instalar">Instalar</a>
+      <a href="#detalles">Detalles</a>
+      <a href="https://github.com/RafaelReyesCarmona/immich-pinokio">GitHub</a>
+    </div>
+  </nav>
+  <div class="wrap intro">
+    <h1>Immich en Windows, sin Docker</h1>
+    <p class="lead">Tus fotos y vídeos en tu propio PC, con los programas oficiales de Immich sobre WSL2. Se instala desde Pinokio y puede traer tu biblioteca de Docker sin mover las fotos. Proyecto no oficial.</p>
+    <div class="get">
+      <label for="url">Pega esta dirección en Pinokio</label>
+      <div class="field">
+        <input id="url" readonly value="https://github.com/RafaelReyesCarmona/immich-pinokio">
+        <button id="copy" type="button">Copiar</button>
+      </div>
+      <p id="said" role="status"></p>
+    </div>
+  </div>
+  <figure class="window">
+    <img src="img/burgos.webp" srcset="img/burgos-1100.webp 1100w, img/burgos.webp 1920w" sizes="(max-width:700px) 720px, min(94vw, 1360px)" width="1920" height="1009" fetchpriority="high" alt="Immich abierto en Windows, con las fotos de un viaje a Burgos: el monasterio de las Huelgas, salones con vidrieras y jardines bajo un cielo azul">
+  </figure>
+</header>
+
+<main id="contenido">
+  <section class="wrap less">
+    <div>
+      <h2>Dos capas menos entre Windows y tus fotos</h2>
+      <p>El lanzador descarga los programas que publica Immich y los ejecuta como procesos normales de Linux, aislados con bubblewrap. No necesitas Docker Desktop ni el motor de Docker.</p>
+      <p>Puede instalarse en una distribución WSL que ya tengas, para ahorrar espacio, o crear una propia.</p>
+    </div>
+    <div class="stacks">
+      <div>
+        <h3>Con Docker Desktop</h3>
+        <ol>
+          <li class="top">Immich</li>
+          <li class="gone">Contenedores</li>
+          <li class="gone">Docker</li>
+          <li>WSL2</li>
+          <li>Windows</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Con este lanzador</h3>
+        <ol>
+          <li class="top">Immich</li>
+          <li>WSL2</li>
+          <li>Windows</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="move" id="importar">
+    <div class="wrap">
+      <div class="big">
+        <p class="num">6975</p>
+        <div>
+          <h2>fotos y vídeos importados desde Docker, sin moverlos de su carpeta</h2>
+          <p>Es la biblioteca real con la que se ha probado. Usuarios, contraseñas, álbumes, caras y lugares llegan con ella.</p>
+        </div>
+      </div>
+      <div class="proof">
+        <figure>
+          <pre tabindex="0" aria-label="Salida del terminal durante la importación">Immich: immich_server, v4.0.0, en marcha
+Fotos: D:\immich\library. Se quedan donde están, sin copiarlas
+Contenido: 6975 fotos y vídeos, 1 usuario(s)
+La carpeta de fotos D:/immich/library es accesible; se usará tal cual
+Copiando la base de datos
+Restaurando la base de datos de Docker
+<b>Comprobadas 300 fotos al azar: faltan 0</b>
+Base de datos restaurada: 1 usuario(s) y 6975 fotos o vídeos
+Instalado Immich v4.0.1 (reconocimiento: openvino)
+<b>IMPORTACIÓN TERMINADA. Pulsa Iniciar y comprueba tus fotos.</b></pre>
+          <figcaption>Extracto del terminal en esa importación.</figcaption>
+        </figure>
+        <dl>
+          <dt>Fotos en una carpeta de Windows</dt><dd>Se siguen usando ahí, sin copiarlas.</dd>
+          <dt>Fotos en un volumen de Docker</dt><dd>Se copian y se cuenta que no falte ninguna.</dd>
+          <dt>Base de datos</dt><dd>Se copia siempre y se comprueba con una muestra.</dd>
+          <dt>Tu Immich de Docker</dt><dd>Queda parado y con sus datos. Si la importación falla, vuelve a arrancar solo.</dd>
+        </dl>
+      </div>
+      <div class="care">
+        <p><strong>Antes de importar.</strong> Necesitas Immich 1.133 o posterior y Docker Desktop abierto. Si tu base de datos aún tiene pgvecto.rs, <a href="https://github.com/RafaelReyesCarmona/immich-pinokio#preparar-la-base-de-datos-quitar-pgvectors">quítala con estos pasos</a>.</p>
+        <p><strong>Después.</strong> Si las fotos siguen en una carpeta de Windows, los dos Immich la comparten: no los tengas abiertos a la vez.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap install" id="instalar">
+    <div class="head">
+      <h2>De Pinokio a tus fotos en cuatro pasos</h2>
+      <p>Windows 10 u 11 de 64 bits, 6 GB de RAM o más y unos 10 GB libres, además de tus fotos. Si aún no tienes Pinokio, <a href="https://pinokio.co">descárgalo aquí</a>.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <div><h3>Añádelo a Pinokio</h3><p>Abre <b>Discover</b>, elige <b>Download from URL</b>, pega la dirección del repositorio y pulsa <b>Install</b>.</p></div>
+        <div class="shot"><img loading="lazy" src="img/pinokio.webp" width="904" height="742" alt="Pinokio muestra Immich (WSL2, sin Docker) y el botón Install"></div>
+      </li>
+      <li>
+        <div><h3>Elige dónde instalarlo</h3><p>Pulsa <b>Instalar</b> y escoge la distribución WSL. Si falta WSL2, Windows pedirá permiso para añadirlo; reinicia y vuelve a pulsar <b>Instalar</b>.</p></div>
+        <div class="shot"><img loading="lazy" src="img/distribucion.png" width="779" height="340" alt="Pregunta ¿Dónde instalo Immich?, con Ubuntu-24.04 elegida"></div>
+      </li>
+      <li>
+        <div><h3>Importa o empieza de cero</h3><p>Primero revisa tu Immich de Docker y te enseña lo que ha encontrado. Hasta que contestes no cambia nada.</p></div>
+        <div class="shot"><img loading="lazy" src="img/importar.png" width="779" height="713" alt="Resumen del Immich encontrado en Docker, con la opción Importar mi Immich de Docker"></div>
+      </li>
+      <li>
+        <div><h3>Inicia y abre Immich</h3><p>Pulsa <b>Iniciar</b>. Cuando aparezca <b>Abrir Immich</b> en el menú, ya puedes entrar.</p></div>
+        <div class="shot small"><img loading="lazy" src="img/menu.png" width="334" height="380" alt="Menú de Pinokio con Abrir Immich, Terminal y Detener"></div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="details" id="detalles">
+    <div class="wrap">
+      <h2>Lo que conviene saber</h2>
+      <div class="facts">
+        <div><h3>En el móvil</h3><p>Al iniciar, el terminal muestra la dirección para la aplicación de Immich. Si prefieres no abrirlo a tu red, pon <code>LAN_ACCESS=no</code>.</p></div>
+        <div><h3>Tarjeta gráfica</h3><p>Las caras y la búsqueda pueden usar NVIDIA, Intel o el procesador. Los vídeos se convierten siempre con el procesador.</p></div>
+        <div><h3>Actualizar</h3><p>Un botón copia la base de datos y descarga la última versión 4.x de Immich. No se puede volver a una anterior.</p></div>
+        <div><h3>Quitarlo</h3><p><b>Quitar programas</b> libera unos 4 GB y conserva las fotos y la base de datos.</p></div>
+      </div>
+      <div class="tested">
+        <div><h3>Probado en un Windows real</h3><p>Instalación en una Ubuntu 24.04 que ya existía, importación desde Immich 4.0.0 y arranque de Immich 4.0.1.</p></div>
+        <div><h3>Aún sin probar en Windows</h3><p>Crear una distribución WSL propia, las tarjetas NVIDIA y si OpenVINO llega a usar la gráfica Intel. Si lo pruebas, <a href="https://github.com/RafaelReyesCarmona/immich-pinokio/issues">cuenta cómo te ha ido</a>.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="end">Tus fotos, en tu PC.</p>
+    <p class="go"><a class="btn" href="https://github.com/RafaelReyesCarmona/immich-pinokio">Ver en GitHub</a> <a href="https://github.com/RafaelReyesCarmona/immich-pinokio#readme">Leer la guía completa</a></p>
+    <p class="legal">Proyecto no oficial, sin relación con el equipo de <a href="https://immich.app">Immich</a> ni con Docker. El icono y el nombre pertenecen a Immich, publicado con licencia AGPL-3.0.</p>
+  </div>
+</footer>
+<script>
+{
+  const b=document.getElementById('copy'),u=document.getElementById('url'),s=document.getElementById('said');
+  b.addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(u.value);b.textContent='Copiada';s.textContent='Ahora, en Pinokio: Discover, Download from URL.'}
+    catch{u.focus();u.select();s.textContent='Dirección seleccionada. Cópiala con Ctrl + C.'}
+    setTimeout(()=>b.textContent='Copiar',2500);
+  });
+}
+</script>
+</body>
+</html>
