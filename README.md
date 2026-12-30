@@ -166,6 +166,10 @@ El resultado queda en `cache/medicion.md`. Al terminar, los dos Immich quedan ce
 
 ### Resultado en un PC real
 
+Son dos mediciones del 30/12/2026 en el mismo PC. Compara cada tabla con su propio Docker, no una con otra: entre las dos también cambió el tiempo de Docker, que era el mismo.
+
+**Sin preparar la búsqueda al arrancar**
+
 | | Docker (Immich 4.0.0, PostgreSQL 14.19) | Sin Docker (Immich 4.0.1, PostgreSQL 19) | Sin Docker frente a Docker |
 | --- | --- | --- | --- |
 | Arranque hasta que responde la web | 17,1 s (16,3 s – 20,2 s) | 20,9 s (17,3 s – 22,1 s) | sin diferencia clara |
@@ -175,11 +179,24 @@ El resultado queda en `cache/medicion.md`. Al terminar, los dos Immich quedan ce
 | Memoria en reposo | 1005 MB (979 MB – 1,01 GB) | 966 MB (959 MB – 988 MB) | sin diferencia clara |
 | Memoria después de usarlo | 1,45 GB (1,44 GB – 1,45 GB) | 1,10 GB (1,10 GB – 1,10 GB) | 24 % menos |
 
-Medido el 30/12/2026 en Windows con un Intel Core i7-8565U, 16 GB de RAM y 6947 fotos y vídeos, con OpenVINO en los dos. Mediana de 3 rondas, alternando el orden; entre paréntesis, la más baja y la más alta. «Sin diferencia clara» significa que los resultados se solapan.
+**Preparando la búsqueda al arrancar** (solo en el Immich sin Docker)
+
+| | Docker (Immich 4.0.0, PostgreSQL 14.19) | Sin Docker (Immich 4.0.1, PostgreSQL 19) | Sin Docker frente a Docker |
+| --- | --- | --- | --- |
+| Arranque hasta que responde la web | 12,9 s (12,5 s – 13,6 s) | 17,9 s (14,2 s – 19,8 s) | 39 % más |
+| Cargar 200 miniaturas | 1,18 s (911 ms – 1,20 s) | 1,04 s (860 ms – 1,16 s) | sin diferencia clara |
+| Primera búsqueda tras arrancar | 1,25 s (950 ms – 1,28 s) | 240 ms (205 ms – 387 ms) | 81 % menos |
+| La misma búsqueda, repetida | 56 ms (51 ms – 59 ms) | 23 ms (21 ms – 24 ms) | 59 % menos |
+| Memoria en reposo | 1,01 GB (1,01 GB – 1,01 GB) | 1,14 GB (1,12 GB – 1,14 GB) | 12 % más |
+| Memoria después de usarlo | 1,44 GB (1,44 GB – 1,45 GB) | 1,17 GB (1,17 GB – 1,18 GB) | 19 % menos |
+
+En resumen, sin Docker las búsquedas repetidas son más rápidas. Con la búsqueda preparada al arrancar también lo es la primera, a cambio de un arranque más lento y más memoria en reposo.
+
+Medido en Windows con un Intel Core i7-8565U, 16 GB de RAM y 6947 fotos y vídeos, con OpenVINO en los dos. Mediana de 3 rondas, alternando el orden; entre paréntesis, la más baja y la más alta. «Sin diferencia clara» significa que los resultados se solapan.
 
 - **Las versiones de Immich y PostgreSQL son distintas**, así que las diferencias no se deben solo a quitar Docker.
-- **El nuevo usó la gráfica Intel para la búsqueda; Docker, por lo que indican los archivos de su modelo, el procesador.** Eso encaja con que la primera búsqueda tarde más, porque hay que preparar la gráfica, y las siguientes menos. Se midió sin [preparar la búsqueda al arrancar](#preparar-la-búsqueda-al-arrancar).
-- El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, y abrir [Pinokio con icono de bandeja](https://github.com/RafaelReyesCarmona/pinokio), 10 s; los dos medidos a mano una sola vez. Sumando el arranque de Immich, son unos 41 s con Docker y unos 31 s sin él.
+- **El nuevo usó la gráfica Intel para la búsqueda; Docker, por lo que indican los archivos de su modelo, el procesador.** Eso encaja con que, sin [prepararla al arrancar](#preparar-la-búsqueda-al-arrancar), la primera búsqueda tarde más, y las siguientes menos.
+- El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, y abrir [Pinokio con icono de bandeja](https://github.com/RafaelReyesCarmona/pinokio), 10 s; los dos medidos a mano una sola vez. Sumando el arranque de Immich de cada tabla, son unos 41 s con Docker y 31 s sin él en la primera, y unos 37 s y 28 s en la segunda.
 - Las miniaturas y la búsqueda repetida se miden tras una pasada previa.
 - La memoria suma los procesos de Immich, sin contar Docker Desktop ni Pinokio. Puede faltar la que reserva la gráfica, así que parte del ahorro después de usarlo podría deberse a eso.
 
