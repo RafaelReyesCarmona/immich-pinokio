@@ -535,7 +535,13 @@ async function migrate() {
   if (folder) log(`Los dos Immich usan ahora la misma carpeta, ${folder}. No los tengas abiertos a la vez.`)
 }
 
-const commands = { distros, install, uninstall, inspect, library, start, stop, update, backup: async () => { requireInstalled(); await runCtl('backup') } }
+module.exports = {
+  windowsPath, parseDistros, supported, parseEnv, answer,
+  CACHE, log, fail, wait, config, publicPort, writeCache, capture, captureCtl, docker, psql, examine,
+  captureStatus: () => capture(WSL, ctl('status')).out,
+}
+const measure = () => { requireInstalled(); return require('./measure.js').measure() }
+const commands = { measure, distros, install, uninstall, inspect, library, start, stop, update, backup: async () => { requireInstalled(); await runCtl('backup') } }
 if (require.main === module) {
   const command = commands[process.argv[2]]
   if (!command) {
@@ -543,9 +549,8 @@ if (require.main === module) {
     process.exit(2)
   }
   DISTRO = process.env.IMMICH_DISTRO || config().WSL_DISTRO || OWN_DISTRO
-  command().then(() => { if (process.argv[2] !== 'start') log('HECHO') }).catch((error) => {
+  Promise.resolve().then(command).then(() => { if (process.argv[2] !== 'start') log('HECHO') }).catch((error) => {
     console.error(`[immich] ERROR: ${error instanceof UserError ? error.message : error.stack}`)
     process.exit(1)
   })
 }
-module.exports = { windowsPath, parseDistros, supported, parseEnv, answer }

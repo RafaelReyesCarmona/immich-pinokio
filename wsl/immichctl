@@ -526,6 +526,16 @@ import_database() { # import_database RUTA_EN_DOCKER
 cmd_status() {
   if [[ -n $(supervisor_pid) ]] && server_ready; then echo running; else echo stopped; exit 3; fi
 }
+cmd_memory() { # KiB que ocupan todos los procesos de Immich; lo compartido se cuenta una vez (PSS)
+  local pids next
+  pids=$(supervisor_pid)
+  [[ -n $pids ]] || die "Immich no está en marcha"
+  next=$pids
+  while next=$(pgrep -d, -P "$next"); do pids+=,$next; done
+  # un proceso puede cerrarse mientras se lee
+  { for next in ${pids//,/ }; do cat "/proc/$next/smaps_rollup" 2>/dev/null || true; done; } |
+    awk '/^(Pss|SwapPss):/ {sum += $2} END {print sum + 0}'
+}
 
 command=${1:-}
 shift || true
@@ -534,6 +544,7 @@ case $command in
   start) cmd_start "$@" ;;
   stop) cmd_stop ;;
   status) cmd_status ;;
+  memory) cmd_memory ;;
   backup) cmd_backup ;;
   version) rootfs_env server IMMICH_SOURCE_REF ;;
   check-empty) with_database check_empty ;;

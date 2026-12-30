@@ -6,6 +6,7 @@ const path = require('node:path')
 const root = path.resolve(__dirname, '..')
 const launcher = require('../pinokio.js')
 const { windowsPath, parseDistros, supported, parseEnv, answer } = require('../windows/bridge.js')
+const { median, difference, riskyTime } = require('../windows/measure.js')
 
 const info = ({ installed = true, library = true, running = [], url } = {}) => ({
   exists: (file) => (file === 'cache/library' ? library : installed), running: (file) => running.includes(file), local: () => ({ url }),
@@ -57,4 +58,18 @@ test('una pregunta sin contestar no cuenta como respuesta', () => {
   assert.equal(answer('PRUEBA_RESPUESTA'), '')
   process.env.PRUEBA_RESPUESTA = 'import'
   assert.equal(answer('PRUEBA_RESPUESTA'), 'import')
+})
+test('la comparación no afirma diferencias que las medidas no muestran', () => {
+  assert.equal(median([3, 1, 2]), 2)
+  assert.equal(median([4, 1, 2, 3]), 2.5)
+  assert.equal(difference([10, 11, 12], [5, 5.5, 6]), '50 % menos')
+  assert.equal(difference([5, 5.5, 6], [10, 11, 12]), '100 % más')
+  assert.equal(difference([10, 11, 12], [9, 10.5, 11]), 'sin diferencia clara')
+})
+test('no abre el Immich de Docker a la hora de sus tareas nocturnas', () => {
+  const at = (time) => new Date(`2026-12-30T${time}:00Z`)
+  for (const time of ['23:30', '00:05', '01:45']) assert.ok(riskyTime(at(time), 'UTC'), time)
+  for (const time of ['19:00', '00:30', '03:00']) assert.ok(!riskyTime(at(time), 'UTC'), time)
+  assert.ok(riskyTime(at('22:45'), 'Europe/Madrid'))
+  assert.ok(riskyTime(at('23:30'), 'Zona/Inventada'))
 })

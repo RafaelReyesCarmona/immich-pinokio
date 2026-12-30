@@ -148,6 +148,16 @@ Haz copias de seguridad de la carpeta de fotos además de la base de datos: una 
 
 Detén Immich y pulsa **Actualizar**. Primero copia la base de datos y después descarga la última versión 4.x. Immich no permite volver a una versión anterior.
 
+## Medir la velocidad frente a Docker
+
+Si importaste tu Immich de Docker, **Medir velocidad** compara los dos en tu PC y genera una tabla: arranque, carga de miniaturas, búsqueda y memoria. Los abre y cierra por turnos, nunca a la vez, y tarda unos minutos.
+
+1. Abre Docker Desktop y, si Immich está en marcha, pulsa **Detener**.
+2. Cierra la aplicación de Immich en el móvil o quítale el wifi. Si sube fotos mientras está abierto el Immich de Docker, irán a la base de datos antigua.
+3. Pulsa **Medir velocidad**. Se abre una ventana aparte que pide tu correo y contraseña de Immich, que no se guardan.
+
+El resultado queda en `cache/medicion.md`. Al terminar, los dos Immich quedan cerrados. Las versiones de Immich y PostgreSQL suelen ser distintas, así que la diferencia no se debe solo a quitar Docker.
+
 ## Tarjeta gráfica
 
 `ML_DEVICE` decide cómo se reconocen caras y contenidos. Al importar se mantiene lo que usabas en Docker. Tras cambiarlo, pulsa **Actualizar**.
@@ -177,6 +187,7 @@ Los vídeos se convierten con el procesador. [Immich no admite Quick Sync en WSL
 
 - `wsl/immichctl`: instala y ejecuta Immich dentro de Linux.
 - `windows/bridge.js`: elige o crea la distribución, abre el puerto a la red, revisa Docker e importa.
+- `windows/measure.js`: compara la velocidad con el Immich de Docker.
 - `versions.env`: versiones y sumas de comprobación fijadas.
 - `node --test test/launcher.test.js`: pruebas rápidas del lanzador.
 

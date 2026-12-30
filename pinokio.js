@@ -44,6 +44,7 @@ module.exports = {
       { default: true, icon: "fa-solid fa-power-off", text: "Iniciar", href: "start.js" },
       { icon: "fa-solid fa-rotate", text: "Actualizar", href: "update.js" },
       { icon: "fa-solid fa-database", text: "Copiar base de datos", href: "backup.js" },
+      { icon: "fa-solid fa-stopwatch", text: "Medir velocidad", href: "medir.js" },
       settings, uninstall,
     ]
   },
