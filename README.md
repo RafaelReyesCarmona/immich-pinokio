@@ -63,7 +63,7 @@ Al iniciar, el terminal muestra la dirección para la aplicación móvil, por ej
 
 `<distribución>` es la que elegiste al instalar; está en `WSL_DISTRO`, en **Configuración**. Mira estas carpetas, pero no cambies nada en ellas a mano.
 
-**Quitar programas** libera unos 5 GB y conserva las fotos y la base de datos. Borrar la aplicación en Pinokio tampoco borra tus datos: al reinstalarla en la misma distribución se recuperan junto con la configuración.
+**Quitar programas** libera unos 4 GB y conserva las fotos y la base de datos. Borrar la aplicación en Pinokio tampoco borra tus datos: al reinstalarla en la misma distribución se recuperan junto con la configuración.
 
 Haz copias de seguridad de la carpeta de fotos además de la base de datos: una sin la otra no basta.
 
