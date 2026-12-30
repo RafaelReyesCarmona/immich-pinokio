@@ -158,6 +158,24 @@ Si importaste tu Immich de Docker, **Medir velocidad** compara los dos en tu PC 
 
 El resultado queda en `cache/medicion.md`. Al terminar, los dos Immich quedan cerrados. Las versiones de Immich y PostgreSQL suelen ser distintas, así que la diferencia no se debe solo a quitar Docker.
 
+### Resultado en un PC real
+
+| | Docker (Immich 4.0.0, PostgreSQL 14.19) | Sin Docker (Immich 4.0.1, PostgreSQL 19) | Sin Docker frente a Docker |
+| --- | --- | --- | --- |
+| Arranque hasta que responde la web | 17,1 s (16,3 s – 20,2 s) | 20,9 s (17,3 s – 22,1 s) | sin diferencia clara |
+| Cargar 200 miniaturas | 1,55 s (1,50 s – 1,60 s) | 1,53 s (1,43 s – 1,65 s) | sin diferencia clara |
+| Primera búsqueda tras arrancar | 1,51 s (1,45 s – 1,58 s) | 3,22 s (1,74 s – 3,47 s) | 113 % más |
+| La misma búsqueda, repetida | 79 ms (78 ms – 93 ms) | 38 ms (37 ms – 49 ms) | 51 % menos |
+| Memoria en reposo | 1005 MB (979 MB – 1,01 GB) | 966 MB (959 MB – 988 MB) | sin diferencia clara |
+| Memoria después de usarlo | 1,45 GB (1,44 GB – 1,45 GB) | 1,10 GB (1,10 GB – 1,10 GB) | 24 % menos |
+
+Medido el 30/12/2026 en Windows con un Intel Core i7-8565U, 16 GB de RAM y 6947 fotos y vídeos, con OpenVINO en los dos. Mediana de 3 rondas, alternando el orden; entre paréntesis, la más baja y la más alta. «Sin diferencia clara» significa que los resultados se solapan.
+
+- **Las versiones de Immich y PostgreSQL son distintas**, así que las diferencias no se deben solo a quitar Docker.
+- El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, medidos a mano una sola vez. Falta medir lo que tarda en abrirse Pinokio.
+- Las miniaturas y la búsqueda repetida se miden tras una pasada previa.
+- La memoria suma los procesos de Immich, sin contar Docker Desktop ni Pinokio.
+
 ## Tarjeta gráfica
 
 `ML_DEVICE` decide cómo se reconocen caras y contenidos. Al importar se mantiene lo que usabas en Docker. Tras cambiarlo, pulsa **Actualizar**.
