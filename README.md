@@ -28,7 +28,7 @@ Immich se instala en `/opt/immich` y guarda sus datos en `/var/lib/immich`. Si f
 
 ## Importar desde Docker
 
-Conserva usuarios, contraseñas, álbumes, caras, fotos y vídeos. Necesitas la versión 1.133 o posterior de Immich y Docker Desktop abierto.
+Conserva usuarios, contraseñas, álbumes, caras, fotos y vídeos. Necesitas la versión 1.133 o posterior de Immich y Docker Desktop abierto. Si la base de datos aún tiene la extensión pgvecto.rs, [quítala antes](#preparar-la-base-de-datos-quitar-pgvectors).
 
 | Qué tenías en Docker | Qué hace |
 | --- | --- |
@@ -47,6 +47,58 @@ El Immich de Docker queda parado y sin arranque automático. Sus volúmenes no s
 - Cuando todo esté comprobado, puedes ejecutar `docker compose down` en la carpeta de tu instalación antigua. **No añadas `-v`**, que borra la base de datos antigua, hasta tener una copia de seguridad.
 
 Una biblioteca nueva solo puede empezar en una carpeta vacía, para no mezclarse con fotos de otro Immich.
+
+### Preparar la base de datos: quitar pgvecto.rs
+
+Si el lanzador dice «Su base de datos aún usa pgvecto.rs», la extensión antigua `vectors` sigue instalada en la base de datos de Docker. Puede ocurrir aunque Immich ya use su sustituta, VectorChord, porque la imagen `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0` incluye las dos. Aquí se usa PostgreSQL 19 sin pgvecto.rs, así que hay que quitarla antes de importar.
+
+**1. Comprueba qué imagen usa la base de datos**
+
+```powershell
+docker inspect -f "{{.Config.Image}}" immich_postgres
+```
+
+- `ghcr.io/immich-app/postgres:…`: sigue con el paso 2.
+- `tensorchord/pgvecto-rs:…`: primero [migra a VectorChord](https://docs.immich.app/install/upgrading#migrating-to-vectorchord), arranca Immich y espera a que termine de rehacer los índices `clip_index` y `face_index`. Después sigue con el paso 2.
+
+No pongas una imagen de PostgreSQL 19 sobre los datos de la 14: no arrancará. La importación ya hace ese cambio de versión.
+
+**2. Quita la extensión**
+
+Ejecuta las órdenes en PowerShell, una a una, y sigue solo si la anterior termina sin errores. Suponen los nombres habituales: contenedores `immich_server` e `immich_postgres`, usuario `postgres` y base de datos `immich`. Si cambiaste `DB_USERNAME` o `DB_DATABASE_NAME` en tu `.env`, usa tus valores.
+
+Detén Immich, sin detener la base de datos:
+
+```powershell
+docker stop immich_server
+```
+
+Haz una copia de la base de datos y guárdala en la carpeta actual:
+
+```powershell
+docker exec immich_postgres pg_dump -U postgres -d immich -Fc -f /tmp/antes-de-quitar-vectors.dump
+docker cp immich_postgres:/tmp/antes-de-quitar-vectors.dump .
+```
+
+Elimina la extensión y su esquema. Solo se puede deshacer restaurando la copia:
+
+```powershell
+docker exec immich_postgres psql -U postgres -d immich -v ON_ERROR_STOP=1 -c "DROP EXTENSION vectors" -c "DROP SCHEMA IF EXISTS vectors" -c "ALTER DATABASE immich SET search_path = public"
+```
+
+Si responde que otros objetos dependen de la extensión, **no añadas `CASCADE`**, que podría borrar datos: la migración a VectorChord no ha terminado. Vuelve al paso 1.
+
+**3. Comprueba e importa**
+
+Arranca Immich y prueba la búsqueda:
+
+```powershell
+docker start immich_server
+```
+
+Si funciona, vuelve a Pinokio y pulsa **Lo arreglo y vuelvo a revisar**.
+
+Guarda la copia hasta comprobar la importación. Como incluye pgvecto.rs, solo se puede restaurar en una imagen que también lo tenga, como la `…-pgvectors0.2.0` de arriba.
 
 ## Usarlo desde el móvil
 
@@ -84,6 +136,7 @@ Los vídeos se convierten con el procesador. [Immich no admite Quick Sync en WSL
 
 ## Problemas frecuentes
 
+- **«Su base de datos aún usa pgvecto.rs»**: sigue [estos pasos](#preparar-la-base-de-datos-quitar-pgvectors) y repite la importación.
 - **El puerto 2283 está ocupado**: el Immich de Docker sigue abierto. Detenlo o cambia `IMMICH_PORT`.
 - **Biblioteca externa no válida**: el disco de esa carpeta no está conectado. Immich no arranca hasta que lo esté, para no dar por perdidas esas fotos.
 - **No existe la carpeta de fotos**: conecta el disco en el que está y vuelve a iniciar.
