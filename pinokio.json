@@ -1,0 +1,5 @@
+{
+  "title": "Immich (WSL2, sin Docker)",
+  "description": "Fotos y vídeos en tu propio PC. Immich oficial ejecutado en WSL2, sin Docker.",
+  "icon": "icon.png"
+}

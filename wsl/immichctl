@@ -1,0 +1,478 @@
+#!/usr/bin/env bash
+# Instala y ejecuta Immich dentro de una distribución WSL2 (o cualquier Ubuntu 24.04), sin Docker.
+# Descarga los binarios oficiales de Immich y los ejecuta con bubblewrap.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+REPO=$(dirname "$HERE")
+APP=${IMMICH_APP_DIR:-/opt/immich}
+VAR=${IMMICH_VAR_DIR:-/var/lib/immich}
+RUN=${IMMICH_RUN_DIR:-/run/immich}
+ROOTFS=$APP/rootfs
+DB_PORT=15432 REDIS_PORT=16379 ML_PORT=13003
+SUPERVISORS=() HELPERS=()
+export LC_ALL=C.UTF-8
+
+log() { printf '[immich] %s\n' "$*"; }
+die() { printf '[immich] ERROR: %s\n' "$*" >&2; exit 1; }
+
+# ---------- configuración ----------
+declare -A CFG
+load_env_file() { # no se ejecuta como script: solo se leen líneas CLAVE=valor
+  local line key value
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    [[ $line =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+    key=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}
+    value=${value%"${value##*[![:space:]]}"}
+    if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
+    CFG[$key]=$value
+  done <"$1"
+}
+load_env_file "$REPO/versions.env"
+if [[ -f $REPO/config.env ]]; then load_env_file "$REPO/config.env"; else load_env_file "$REPO/config.example.env"; fi
+SERVER_PORT=${IMMICH_INTERNAL_PORT:-12283}
+# valores del lanzador, que no se pasan a Immich
+LAUNCHER_KEYS=' IMMICH_PORT IMMICH_HOST LAN_ACCESS UPLOAD_LOCATION EXTERNAL_LIBRARIES ML_DEVICE IMMICH_VERSION POSTGRES_TAG DB_HOSTNAME DB_PORT DB_URL DB_USERNAME DB_PASSWORD DB_DATABASE_NAME DB_DATA_LOCATION REDIS_HOSTNAME REDIS_PORT REDIS_PASSWORD PATH HOME '
+
+to_linux_path() {
+  case $1 in
+    [A-Za-z]:* | \\\\*) wslpath -a "${1//\\//}" ;;
+    /*) printf '%s\n' "$1" ;;
+    *) die "Ruta no válida: '$1'. Usa una ruta completa, por ejemplo D:\\Immich" ;;
+  esac
+}
+library_dir() {
+  if [[ -n ${CFG[UPLOAD_LOCATION]:-} ]]; then to_linux_path "${CFG[UPLOAD_LOCATION]}"; else echo "$VAR/library"; fi
+}
+secret() { # secret NOMBRE: contraseña aleatoria, creada una sola vez
+  local file=$VAR/secrets/$1
+  if [[ ! -s $file ]]; then
+    mkdir -p "$VAR/secrets"
+    chmod 700 "$VAR/secrets"
+    (umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$file")
+  fi
+  cat "$file"
+}
+
+# ---------- instalación ----------
+install_packages() {
+  local missing=() pkg policy=/usr/sbin/policy-rc.d created='' ok=1
+  for pkg in bubblewrap redis-server python3 curl ca-certificates procps; do
+    dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  ((${#missing[@]})) || return 0
+  log "Instalando paquetes de Ubuntu: ${missing[*]}"
+  # evita que redis-server arranque por su cuenta al instalarse
+  if [[ ! -e $policy ]]; then
+    printf '#!/bin/sh\nexit 101\n' >$policy
+    chmod +x $policy
+    created=1
+  fi
+  export DEBIAN_FRONTEND=noninteractive
+  { apt-get update -qq && apt-get install -y -qq --no-install-recommends "${missing[@]}" >/dev/null; } || ok=''
+  [[ -z $created ]] || rm -f /usr/sbin/policy-rc.d
+  [[ -n $ok ]] || die "apt no pudo instalar los paquetes. Revisa la conexión a internet y vuelve a intentarlo."
+  systemctl disable redis-server >/dev/null 2>&1 || true
+}
+install_crane() {
+  local version=${CFG[CRANE_VERSION]} arch sum tmp
+  [[ ! -x $APP/bin/crane-$version ]] || return 0
+  case $(uname -m) in
+    x86_64) arch=x86_64 ;;
+    aarch64) arch=arm64 ;;
+    *) die "Procesador no compatible: $(uname -m)" ;;
+  esac
+  sum=CRANE_SHA256_$arch
+  tmp=$(mktemp -d)
+  log "Descargando crane $version"
+  curl -fsSL --retry 3 -o "$tmp/crane.tgz" \
+    "https://github.com/google/go-containerregistry/releases/download/$version/go-containerregistry_Linux_$arch.tar.gz"
+  echo "${CFG[$sum]}  $tmp/crane.tgz" | sha256sum -c --quiet - || die "La descarga de crane no coincide con la suma esperada"
+  tar -C "$tmp" -xzf "$tmp/crane.tgz" crane
+  install -D "$tmp/crane" "$APP/bin/crane-$version"
+  rm -f "${tmp:?}/crane" "${tmp:?}/crane.tgz"
+  rmdir "$tmp"
+}
+fetch_rootfs() { # fetch_rootfs NOMBRE IMAGEN
+  local name=$1 image=$2 crane=$APP/bin/crane-${CFG[CRANE_VERSION]} platform digest id
+  platform=linux/$(dpkg --print-architecture)
+  digest=$("$crane" digest --platform "$platform" "$image") || die "No se pudo consultar $image"
+  id=$name-${digest:7:16}
+  if [[ -f $ROOTFS/$id.env ]]; then
+    log "$name ya está al día"
+  else
+    log "Descargando $image (puede tardar varios minutos)"
+    rm -rf "${ROOTFS:?}/${id:?}" "${ROOTFS:?}/${id:?}.partial"
+    mkdir -p "$ROOTFS/$id.partial"
+    "$crane" export --platform "$platform" "${image%:*}@$digest" - | python3 -I "$HERE/relink.py" |
+      tar -C "$ROOTFS/$id.partial" -xpf - --numeric-owner || die "Falló la descarga de $image. Vuelve a intentarlo."
+    mkdir -p "$ROOTFS/$id.partial"/{proc,sys,dev,run,tmp,data,cache}
+    mv "$ROOTFS/$id.partial" "$ROOTFS/$id"
+    # el .env se escribe al final: marca que la descarga está completa
+    "$crane" config "${image%:*}@$digest" |
+      python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["config"]["Env"]))' >"$ROOTFS/$id.env.partial"
+    mv "$ROOTFS/$id.env.partial" "$ROOTFS/$id.env"
+  fi
+  ln -sfn "$id" "$ROOTFS/$name"
+}
+prune_rootfs() { # borra binarios de versiones anteriores; los datos no están aquí
+  local item id link keep
+  for item in "$ROOTFS"/*-*; do
+    [[ -e $item ]] || continue
+    id=$(basename "$item")
+    keep=''
+    for link in "$ROOTFS"/*; do
+      if [[ -L $link && $(readlink "$link") == "${id%.env}" ]]; then keep=1; fi
+    done
+    [[ -n $keep ]] || rm -rf "${ROOTFS:?}/${id:?}"
+  done
+}
+has_nvidia() { [[ -e /dev/dxg && -x /usr/lib/wsl/lib/nvidia-smi ]] && /usr/lib/wsl/lib/nvidia-smi -L >/dev/null 2>&1; }
+ml_device() {
+  local device=${CFG[ML_DEVICE]:-auto}
+  if [[ $device == auto ]]; then if has_nvidia; then device=cuda; else device=cpu; fi; fi
+  case $device in cpu | cuda | off) echo "$device" ;; *) die "ML_DEVICE debe ser auto, cpu, cuda u off" ;; esac
+}
+rootfs_env() { sed -n "s/^$2=//p" "$(readlink -f "$ROOTFS/$1").env"; }
+
+cmd_install() {
+  [[ $EUID == 0 ]] || die "Hay que ejecutarlo como root"
+  [[ -z $(supervisor_pid) ]] || die "Immich está en marcha. Detenlo primero."
+  local version=${CFG[IMMICH_VERSION]:-v4} device pg_major
+  device=$(ml_device)
+  mkdir -p "$ROOTFS" "$VAR"/{postgres,redis,cache,models,logs,backups}
+  if [[ -s $VAR/postgres/PG_MAJOR ]]; then
+    pg_major=$(cat "$VAR/postgres/PG_MAJOR")
+    [[ ${CFG[POSTGRES_TAG]} == "$pg_major"-* ]] ||
+      die "La base de datos es de PostgreSQL $pg_major y esta versión del lanzador usa ${CFG[POSTGRES_TAG]}. Hace falta migrarla antes."
+  fi
+  install_packages
+  install_crane
+  fetch_rootfs postgres "ghcr.io/immich-app/postgres:${CFG[POSTGRES_TAG]}"
+  fetch_rootfs server "ghcr.io/immich-app/immich-server:$version"
+  case $device in
+    cpu) fetch_rootfs ml "ghcr.io/immich-app/immich-machine-learning:$version" ;;
+    cuda) fetch_rootfs ml "ghcr.io/immich-app/immich-machine-learning:$version-cuda" ;;
+    off) rm -f "${ROOTFS:?}/ml" ;;
+  esac
+  prune_rootfs
+  log "Instalado Immich $(rootfs_env server IMMICH_SOURCE_REF) (reconocimiento: $device)"
+}
+
+# ---------- ejecución ----------
+load_image_env() { # deja solo las variables de la imagen, como haría Docker
+  local line name file
+  file=$(readlink -f "$ROOTFS/$1").env
+  for name in $(compgen -e); do unset "$name" 2>/dev/null || true; done
+  while IFS= read -r line; do export "${line?}"; done <"$file"
+  export HOME=/root TZ=${CFG[TZ]:-Etc/UTC}
+}
+export_user_env() {
+  local key
+  for key in "${!CFG[@]}"; do
+    if [[ $LAUNCHER_KEYS == *" $key "* || $key == CRANE_* || $key == UBUNTU_* || -z ${CFG[$key]} ]]; then continue; fi
+    export "$key=${CFG[$key]}"
+  done
+}
+sandbox() { # sandbox NOMBRE [opciones de bwrap] -- comando
+  local name=$1 opts=() file
+  shift
+  while [[ $1 != -- ]]; do opts+=("$1"); shift; done
+  shift
+  for file in /etc/resolv.conf /etc/hosts; do
+    if [[ -e $file ]]; then opts=(--ro-bind "$(/usr/bin/readlink -f "$file")" "$file" "${opts[@]}"); fi
+  done
+  if [[ -d /usr/lib/wsl ]]; then opts+=(--ro-bind /usr/lib/wsl /usr/lib/wsl); fi
+  exec /usr/bin/bwrap --bind "$(/usr/bin/readlink -f "$ROOTFS/$name")" / --dev-bind /dev /dev --proc /proc --ro-bind /sys /sys \
+    --tmpfs /tmp --tmpfs /run --unshare-pid --as-pid-1 --die-with-parent "${opts[@]}" "$@"
+}
+run_redis() {
+  # configuración por stdin: la contraseña no aparece en la lista de procesos
+  exec redis-server - <<CONF
+bind 127.0.0.1
+port $REDIS_PORT
+dir $VAR/redis
+save 60 1
+daemonize no
+requirepass $REDIS_SECRET
+CONF
+}
+run_postgres() {
+  load_image_env postgres
+  export POSTGRES_USER=postgres POSTGRES_DB=immich POSTGRES_PASSWORD=$DB_SECRET POSTGRES_INITDB_ARGS=--data-checksums
+  sandbox postgres --bind "$VAR/postgres" /var/lib/postgresql -- \
+    immich-docker-entrypoint.sh postgres -c config_file=/etc/postgresql/postgresql.conf \
+    -c listen_addresses=127.0.0.1 -c port=$DB_PORT
+}
+run_ml() {
+  load_image_env ml
+  export_user_env
+  export IMMICH_HOST=127.0.0.1 IMMICH_PORT=$ML_PORT
+  if [[ -d /usr/lib/wsl/lib ]]; then export LD_LIBRARY_PATH=/usr/lib/wsl/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}; fi
+  sandbox ml --bind "$VAR/models" /cache --chdir /usr/src -- tini -- python -m immich_ml
+}
+run_server() {
+  local opts=(--bind "$LIBRARY" /data --bind "$VAR/cache" /cache) item from to mode external=()
+  IFS=';' read -ra external <<<"${CFG[EXTERNAL_LIBRARIES]:-}"
+  for item in "${external[@]}"; do
+    [[ -n ${item// /} ]] || continue
+    mode=--bind
+    if [[ $item == *:ro ]]; then mode=--ro-bind item=${item%:ro}; fi
+    from=$(to_linux_path "${item%%=*}") to=${item#*=}
+    [[ $to == /* && -d $from ]] || die "Biblioteca externa no válida o carpeta inexistente: $item"
+    opts+=("$mode" "$from" "$to")
+  done
+  load_image_env server
+  if [[ -e $ROOTFS/ml ]]; then
+    export IMMICH_CONFIG_MACHINE_LEARNING_URLS=http://127.0.0.1:$ML_PORT
+  else
+    export IMMICH_CONFIG_MACHINE_LEARNING_ENABLED=false
+  fi
+  export_user_env
+  export IMMICH_HOST=0.0.0.0 IMMICH_PORT=$SERVER_PORT IMMICH_MEDIA_LOCATION=/data
+  export DB_HOSTNAME=127.0.0.1 DB_PORT DB_USERNAME=postgres DB_DATABASE_NAME=immich DB_PASSWORD=$DB_SECRET
+  export REDIS_HOSTNAME=127.0.0.1 REDIS_PORT REDIS_PASSWORD=$REDIS_SECRET
+  sandbox server "${opts[@]}" --chdir /usr/src/app -- tini -- /bin/bash -c start.sh
+}
+
+supervise() { # reinicia el servicio si se cae, hasta que se pida parar
+  local name=$1 file=$VAR/logs/$1.log pid code fails=0 started
+  if [[ -f $file && $(stat -c %s "$file") -gt 20000000 ]]; then mv "$file" "$file.1"; fi
+  while [[ ! -e $RUN/stopping ]]; do
+    started=$SECONDS
+    ("run_$name") >>"$file" 2>&1 </dev/null &
+    pid=$!
+    echo $pid >"$RUN/$name.pid"
+    code=0
+    wait $pid || code=$?
+    rm -f "${RUN:?}/${name:?}.pid"
+    [[ ! -e $RUN/stopping ]] || break
+    if ((SECONDS - started > 300)); then fails=0; fi
+    fails=$((fails + 1))
+    log "$name se ha cerrado (código $code). Últimas líneas de su registro:"
+    tail -n 15 "$file" | sed "s/^/  $name | /"
+    if ((fails >= 5)); then
+      log "$name falla continuamente; se detiene Immich"
+      echo "$name" >"$RUN/failed"
+      break
+    fi
+    sleep 3
+  done
+}
+start_service() {
+  supervise "$1" </dev/null &
+  SUPERVISORS+=($!)
+}
+stop_service() { # stop_service NOMBRE SEÑAL SEGUNDOS
+  local pid inner i
+  [[ -f $RUN/$1.pid ]] || return 0
+  pid=$(cat "$RUN/$1.pid")
+  # bwrap no reenvía señales: hay que mandarlas a su proceso hijo
+  inner=$(pgrep -P "$pid" | head -n1 || true)
+  kill "-$2" "${inner:-$pid}" 2>/dev/null || true
+  for ((i = 0; i < $3 * 5; i++)); do
+    kill -0 "$pid" 2>/dev/null || return 0
+    sleep 0.2
+  done
+  log "$1 no respondió; se fuerza el cierre"
+  kill -KILL "$pid" 2>/dev/null || true
+}
+shutdown_all() {
+  trap '' HUP INT TERM PIPE
+  # si Pinokio ya no está escuchando, los mensajes van al registro
+  { printf '' && log "Deteniendo servicios"; } 2>/dev/null || exec >>"$VAR/logs/launcher.log" 2>&1
+  touch "$RUN/stopping"
+  stop_service server TERM 20
+  stop_service ml TERM 15
+  stop_service redis TERM 10
+  stop_service postgres INT 60
+  if ((${#SUPERVISORS[@]})); then wait "${SUPERVISORS[@]}" 2>/dev/null || true; fi
+  if ((${#HELPERS[@]})); then kill "${HELPERS[@]}" 2>/dev/null || true; fi
+  rm -rf "${RUN:?}"
+}
+wait_for() { # wait_for NOMBRE SEGUNDOS comando...
+  local name=$1 limit=$2 end
+  shift 2
+  end=$((SECONDS + limit))
+  while ((SECONDS < end)); do
+    if "$@" >/dev/null 2>&1; then return 0; fi
+    [[ ! -e $RUN/failed ]] || return 1
+    sleep 0.5
+  done
+  log "$name no está listo tras $limit segundos. Registro: $VAR/logs/$name.log"
+  return 1
+}
+pg_tool() { # herramienta de PostgreSQL contra la base de datos en marcha
+  (
+    load_image_env postgres
+    export PGPASSWORD=$DB_SECRET PGHOST=127.0.0.1 PGPORT=$DB_PORT PGUSER=postgres
+    sandbox postgres -- "$@"
+  )
+}
+db_ready() { [[ $(pg_tool psql -d immich -Atc 'select 1') == 1 ]]; }
+server_ready() { curl -fsS -m 2 "http://127.0.0.1:$SERVER_PORT/api/server/ping" | grep -q pong; }
+port_free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+supervisor_pid() { # pid del supervisor en marcha, o nada
+  local pid
+  [[ -f $RUN/supervisor.pid ]] || return 0
+  pid=$(cat "$RUN/supervisor.pid")
+  if tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline" | grep -q immichctl; then echo "$pid"; fi
+}
+prepare_run() {
+  [[ $EUID == 0 ]] || die "Hay que ejecutarlo como root"
+  [[ -e $ROOTFS/server && -e $ROOTFS/postgres ]] || die "Immich no está instalado. Pulsa Instalar."
+  [[ -z $(supervisor_pid) ]] || die "Immich está en marcha. Detenlo primero."
+  local port
+  for port in $DB_PORT $REDIS_PORT $ML_PORT "$SERVER_PORT"; do port_free "$port" || die "El puerto $port ya está en uso en WSL"; done
+  LIBRARY=$(library_dir)
+  mkdir -p "$LIBRARY"
+  DB_SECRET=$(secret db) REDIS_SECRET=$(secret redis)
+  rm -rf "${RUN:?}"
+  mkdir -p "$RUN"
+  echo $$ >"$RUN/supervisor.pid"
+}
+start_database() {
+  start_service postgres
+  wait_for postgres 120 db_ready || die "PostgreSQL no arranca"
+  echo "${CFG[POSTGRES_TAG]%%-*}" >"$VAR/postgres/PG_MAJOR"
+}
+
+cmd_start() {
+  if [[ -d $RUN ]]; then log "Immich ya estaba en marcha; se reinicia"; (cmd_stop); fi
+  prepare_run
+  trap 'shutdown_all; log "Immich detenido"' EXIT
+  trap 'exit 0' HUP INT TERM PIPE
+  if [[ ${1:-} == --watch-stdin ]]; then
+    # al cerrarse Pinokio se cierra stdin: se para todo de forma ordenada
+    { while read -r _; do :; done; kill -TERM $$ 2>/dev/null; } <&0 &
+    HELPERS+=($!)
+  fi
+  log "Iniciando base de datos y cola de trabajos"
+  start_service redis
+  start_database
+  if [[ -e $ROOTFS/ml ]]; then start_service ml; fi
+  log "Iniciando Immich $(rootfs_env server IMMICH_SOURCE_REF) (tras migrar o actualizar puede tardar)"
+  tail -n 0 -F "$VAR/logs/server.log" 2>/dev/null </dev/null &
+  HELPERS+=($!)
+  start_service server
+  wait_for server 3600 server_ready || exit 1
+  log "SERVIDOR LISTO en el puerto $SERVER_PORT"
+  while [[ ! -e $RUN/failed ]]; do sleep 1; done
+  exit 1
+}
+cmd_stop() {
+  local pid i
+  pid=$(supervisor_pid)
+  if [[ -z $pid ]]; then
+    if [[ -d $RUN ]]; then log "Cerrando restos de una ejecución anterior"; shutdown_all; fi
+    log "Immich no está en marcha"
+    return 0
+  fi
+  kill -TERM "$pid"
+  for ((i = 0; i < 600; i++)); do
+    if ! kill -0 "$pid" 2>/dev/null; then log "Immich detenido"; return 0; fi
+    sleep 0.2
+  done
+  die "Immich no se ha detenido a tiempo"
+}
+with_database() { # ejecuta una función con solo la base de datos en marcha
+  prepare_run
+  trap shutdown_all EXIT
+  trap 'exit 1' HUP INT TERM PIPE
+  start_database
+  "$@"
+}
+
+# ---------- copias y migración ----------
+dump_database() {
+  local file old
+  file=$VAR/backups/immich-$(rootfs_env server IMMICH_SOURCE_REF)-$(date +%Y%m%dT%H%M%S).sql.gz
+  pg_tool pg_dump --clean --if-exists -d immich | gzip >"$file.partial"
+  mv "$file.partial" "$file"
+  # conserva las 5 copias más recientes
+  while IFS= read -r old; do rm -f "${VAR:?}/backups/${old:?}"; done < <(cd "$VAR/backups" && ls -1t -- *.sql.gz | tail -n +6)
+  log "Copia de la base de datos: $file"
+}
+cmd_backup() {
+  if [[ ! -s $VAR/postgres/PG_MAJOR ]]; then log "Aún no hay base de datos que copiar"; return 0; fi
+  if [[ -n $(supervisor_pid) ]]; then DB_SECRET=$(secret db); dump_database; else with_database dump_database; fi
+}
+count_users() {
+  if [[ $(pg_tool psql -d immich -Atc "select to_regclass('public.user') is not null") == t ]]; then
+    pg_tool psql -d immich -Atc 'select count(*) from "user"'
+  else
+    echo 0
+  fi
+}
+incoming_dir() { # carpeta de destino de la migración: data o el nombre de una biblioteca externa
+  if [[ $1 == data ]]; then library_dir; return; fi
+  [[ $1 =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || die "Nombre no válido: $1"
+  echo "$VAR/external/$1"
+}
+cmd_receive_files() { # receive-files DESTINO < tar
+  local dest
+  dest=$(incoming_dir "$1")
+  mkdir -p "$dest"
+  # tar deja de leer en la marca de fin; cat consume el relleno para no cortar al emisor
+  { tar -C "$dest" -xpf - --numeric-owner && cat >/dev/null; }
+}
+cmd_count_files() { # imprime "archivos bytes"
+  local dest
+  dest=$(incoming_dir "$1")
+  mkdir -p "$dest"
+  find "$dest" -type f -printf '%s\n' | awk '{n++; s+=$1} END {printf "%d %.0f\n", n, s}'
+}
+cmd_free_bytes() {
+  local dest
+  dest=$(library_dir)
+  mkdir -p "$dest"
+  df -B1 --output=avail "$dest" | tail -n1 | tr -d ' '
+}
+cmd_receive_db() {
+  mkdir -p "$VAR/migration"
+  (umask 077; cat >"$VAR/migration/docker.sql.partial")
+  tail -c 2000 "$VAR/migration/docker.sql.partial" | grep -q 'PostgreSQL database dump complete' ||
+    die "La copia de la base de datos de Docker está incompleta"
+  mv "$VAR/migration/docker.sql.partial" "$VAR/migration/docker.sql"
+}
+check_empty() {
+  local users
+  users=$(count_users)
+  [[ $users == 0 ]] || die "Este Immich ya tiene $users usuario(s). La migración los reemplazaría, así que no se ha tocado nada."
+  log "El Immich nuevo está vacío; se puede migrar"
+}
+import_database() {
+  check_empty
+  pg_tool psql -d postgres -v ON_ERROR_STOP=1 -q -c 'DROP DATABASE immich WITH (FORCE)' -c 'CREATE DATABASE immich'
+  log "Restaurando la base de datos de Docker"
+  # mismo ajuste de search_path que indica la documentación de Immich
+  if ! sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
+    "$VAR/migration/docker.sql" | pg_tool psql -d immich -q --single-transaction -v ON_ERROR_STOP=1 >"$VAR/logs/import.log" 2>&1; then
+    tail -n 20 "$VAR/logs/import.log"
+    die "No se pudo restaurar la base de datos. Tus datos de Docker siguen intactos."
+  fi
+  log "Base de datos restaurada: $(count_users) usuario(s) y $(pg_tool psql -d immich -Atc 'select count(*) from asset' 2>/dev/null || echo '?') fotos o vídeos"
+}
+cmd_status() {
+  if [[ -n $(supervisor_pid) ]] && server_ready; then echo running; else echo stopped; exit 3; fi
+}
+
+command=${1:-}
+shift || true
+case $command in
+  install) cmd_install ;;
+  start) cmd_start "$@" ;;
+  stop) cmd_stop ;;
+  status) cmd_status ;;
+  backup) cmd_backup ;;
+  version) rootfs_env server IMMICH_SOURCE_REF ;;
+  check-empty) with_database check_empty ;;
+  receive-files) cmd_receive_files "$1" ;;
+  receive-db) cmd_receive_db ;;
+  count-files) cmd_count_files "$1" ;;
+  free-bytes) cmd_free_bytes ;;
+  import-db) with_database import_database ;;
+  *) die "Uso: immichctl install|start|stop|status|backup|version" ;;
+esac

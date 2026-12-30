@@ -1,0 +1,39 @@
+module.exports = {
+  version: "3.7",
+  title: "Immich (WSL2, sin Docker)",
+  description: "Fotos y vídeos en tu propio PC. Immich oficial ejecutado en WSL2, sin Docker. https://github.com/immich-app/immich",
+  icon: "icon.png",
+  menu: async (kernel, info) => {
+    if (kernel.platform !== "win32") {
+      return [{ default: true, icon: "fa-brands fa-windows", text: "Solo para Windows con WSL2", href: "https://learn.microsoft.com/windows/wsl/install" }]
+    }
+    const busy = [
+      ["install.js", "Instalando"],
+      ["update.js", "Actualizando"],
+      ["migrate.js", "Migrando desde Docker"],
+      ["backup.js", "Copiando la base de datos"],
+      ["stop.js", "Deteniendo"],
+    ].find(([script]) => info.running(script))
+    if (busy) return [{ default: true, icon: "fa-solid fa-terminal", text: busy[1], href: busy[0] }]
+
+    if (!info.exists("cache/installed")) {
+      return [{ default: true, icon: "fa-solid fa-plug", text: "Instalar", href: "install.js" }]
+    }
+    if (info.running("start.js")) {
+      const local = info.local("start.js")
+      const terminal = { icon: "fa-solid fa-terminal", text: "Terminal", href: "start.js" }
+      const stop = { icon: "fa-solid fa-stop", text: "Detener", href: "stop.js" }
+      if (local && local.url) {
+        return [{ default: true, icon: "fa-solid fa-images", text: "Abrir Immich", href: local.url }, terminal, stop]
+      }
+      return [{ ...terminal, default: true }, stop]
+    }
+    return [
+      { default: true, icon: "fa-solid fa-power-off", text: "Iniciar", href: "start.js" },
+      { icon: "fa-brands fa-docker", text: "Migrar desde Docker", href: "migrate.js" },
+      { icon: "fa-solid fa-rotate", text: "Actualizar", href: "update.js" },
+      { icon: "fa-solid fa-database", text: "Copiar base de datos", href: "backup.js" },
+      { icon: "fa-solid fa-gear", text: "Configuración", href: "config.js" },
+    ]
+  },
+}
