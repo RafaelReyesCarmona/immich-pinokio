@@ -173,8 +173,8 @@ async function ensureDistro() {
 // WSL solo publica sus puertos en localhost; este reenvío los abre al resto de la red, como hacía Docker
 function openProxy(port, host) {
   return new Promise((resolve, reject) => {
-    const server = net.createServer({ allowHalfOpen: true }, (client) => {
-      const upstream = net.connect({ port: INTERNAL_PORT, host: '127.0.0.1', allowHalfOpen: true })
+    const server = net.createServer({ allowHalfOpen: true, noDelay: true }, (client) => {
+      const upstream = net.connect({ port: INTERNAL_PORT, host: '127.0.0.1', allowHalfOpen: true, noDelay: true })
       const close = () => { client.destroy(); upstream.destroy() }
       client.on('error', close).on('close', () => upstream.destroy())
       upstream.on('error', close).on('close', () => client.destroy())
