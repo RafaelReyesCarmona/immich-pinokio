@@ -27,7 +27,7 @@
     <div class="links">
       <a href="#importar">Importar</a>
       <a href="#instalar">Instalar</a>
-      <a href="#detalles">Detalles</a>
+      <a href="#mediciones">Mediciones</a>
       <a href="https://github.com/RafaelReyesCarmona/immich-pinokio">GitHub</a>
     </div>
   </nav>
@@ -139,6 +139,54 @@ Instalado Immich v4.0.1 (reconocimiento: openvino)
     </ol>
   </section>
 
+  <section class="speed" id="mediciones">
+    <div class="wrap">
+      <div class="head">
+        <h2>Busca más rápido, aunque Immich tarda más en arrancar</h2>
+        <p>Es el resultado en un PC real con la búsqueda preparada al arrancar, una opción que viene desactivada. Las dos pruebas comparan Immich en Docker y sin Docker en el mismo equipo.</p>
+      </div>
+      <input type="radio" name="prueba" id="con" checked><label for="con">Con la búsqueda preparada</label>
+      <input type="radio" name="prueba" id="sin"><label for="sin">Sin prepararla</label>
+<div class="panel" id="p-con">
+<div class="metrics">
+<div class="metric"><h3>Primera búsqueda tras arrancar</h3><p class="verdict">81 % menos</p><div class="bar dk"><span>Docker</span><b>1,25 s</b><i style="width:100.0%"></i><small>0,95 a 1,28 s</small></div><div class="bar no"><span>Sin Docker</span><b>0,24 s</b><i style="width:19.2%"></i><small>0,21 a 0,39 s</small></div></div>
+<div class="metric"><h3>La misma búsqueda, repetida</h3><p class="verdict">59 % menos</p><div class="bar dk"><span>Docker</span><b>56 ms</b><i style="width:100.0%"></i><small>51 a 59 ms</small></div><div class="bar no"><span>Sin Docker</span><b>23 ms</b><i style="width:41.1%"></i><small>21 a 24 ms</small></div></div>
+<div class="metric"><h3>Memoria después de usarlo</h3><p class="verdict">19 % menos</p><div class="bar dk"><span>Docker</span><b>1,44 GB</b><i style="width:100.0%"></i><small>1,44 a 1,45 GB</small></div><div class="bar no"><span>Sin Docker</span><b>1,17 GB</b><i style="width:81.2%"></i><small>1,17 a 1,18 GB</small></div></div>
+<div class="metric"><h3>Arranque hasta que responde la web</h3><p class="verdict">39 % más</p><div class="bar dk"><span>Docker</span><b>12,9 s</b><i style="width:72.1%"></i><small>12,5 a 13,6 s</small></div><div class="bar no"><span>Sin Docker</span><b>17,9 s</b><i style="width:100.0%"></i><small>14,2 a 19,8 s</small></div></div>
+<div class="metric"><h3>Memoria en reposo</h3><p class="verdict">12 % más</p><div class="bar dk"><span>Docker</span><b>1,01 GB</b><i style="width:88.6%"></i><small>1,01 GB en las tres</small></div><div class="bar no"><span>Sin Docker</span><b>1,14 GB</b><i style="width:100.0%"></i><small>1,12 a 1,14 GB</small></div></div>
+<div class="metric"><h3>Cargar 200 miniaturas</h3><p class="verdict">Sin diferencia clara</p><div class="bar dk"><span>Docker</span><b>1,18 s</b><i style="width:100.0%"></i><small>0,91 a 1,20 s</small></div><div class="bar no"><span>Sin Docker</span><b>1,04 s</b><i style="width:88.1%"></i><small>0,86 a 1,16 s</small></div></div>
+</div>
+<div class="total"><h3>Desde que abres el programa hasta que Immich responde</h3>
+<div class="sum dk"><p><span>Docker</span> <b>unos 37 s</b></p><div style="width:100.0%"><i style="width:65.04%">Docker Desktop, 24 s</i><i style="width:34.96%">Immich, 12,9 s</i></div></div>
+<div class="sum no"><p><span>Sin Docker</span> <b>unos 28 s</b></p><div style="width:75.6%"><i style="width:35.84%">Pinokio, 10 s</i><i style="width:64.16%">Immich, 17,9 s</i></div></div>
+</div>
+</div>
+<div class="panel" id="p-sin">
+<div class="metrics">
+<div class="metric"><h3>Primera búsqueda tras arrancar</h3><p class="verdict">113 % más</p><div class="bar dk"><span>Docker</span><b>1,51 s</b><i style="width:46.9%"></i><small>1,45 a 1,58 s</small></div><div class="bar no"><span>Sin Docker</span><b>3,22 s</b><i style="width:100.0%"></i><small>1,74 a 3,47 s</small></div></div>
+<div class="metric"><h3>La misma búsqueda, repetida</h3><p class="verdict">51 % menos</p><div class="bar dk"><span>Docker</span><b>79 ms</b><i style="width:100.0%"></i><small>78 a 93 ms</small></div><div class="bar no"><span>Sin Docker</span><b>38 ms</b><i style="width:48.1%"></i><small>37 a 49 ms</small></div></div>
+<div class="metric"><h3>Memoria después de usarlo</h3><p class="verdict">24 % menos</p><div class="bar dk"><span>Docker</span><b>1,45 GB</b><i style="width:100.0%"></i><small>1,44 a 1,45 GB</small></div><div class="bar no"><span>Sin Docker</span><b>1,10 GB</b><i style="width:75.9%"></i><small>1,10 GB en las tres</small></div></div>
+<div class="metric"><h3>Arranque hasta que responde la web</h3><p class="verdict">Sin diferencia clara</p><div class="bar dk"><span>Docker</span><b>17,1 s</b><i style="width:81.8%"></i><small>16,3 a 20,2 s</small></div><div class="bar no"><span>Sin Docker</span><b>20,9 s</b><i style="width:100.0%"></i><small>17,3 a 22,1 s</small></div></div>
+<div class="metric"><h3>Memoria en reposo</h3><p class="verdict">Sin diferencia clara</p><div class="bar dk"><span>Docker</span><b>1005 MB</b><i style="width:100.0%"></i><small>979 MB a 1,01 GB</small></div><div class="bar no"><span>Sin Docker</span><b>966 MB</b><i style="width:96.1%"></i><small>959 a 988 MB</small></div></div>
+<div class="metric"><h3>Cargar 200 miniaturas</h3><p class="verdict">Sin diferencia clara</p><div class="bar dk"><span>Docker</span><b>1,55 s</b><i style="width:100.0%"></i><small>1,50 a 1,60 s</small></div><div class="bar no"><span>Sin Docker</span><b>1,53 s</b><i style="width:98.7%"></i><small>1,43 a 1,65 s</small></div></div>
+</div>
+<div class="total"><h3>Desde que abres el programa hasta que Immich responde</h3>
+<div class="sum dk"><p><span>Docker</span> <b>unos 41 s</b></p><div style="width:100.0%"><i style="width:58.39%">Docker Desktop, 24 s</i><i style="width:41.61%">Immich, 17,1 s</i></div></div>
+<div class="sum no"><p><span>Sin Docker</span> <b>unos 31 s</b></p><div style="width:75.2%"><i style="width:32.36%">Pinokio, 10 s</i><i style="width:67.64%">Immich, 20,9 s</i></div></div>
+</div>
+</div>
+      <p class="fork">Los 10 s de Pinokio son de <a href="https://github.com/RafaelReyesCarmona/pinokio">Pinokio con icono de bandeja</a>, una versión modificada que arranca antes, no del Pinokio original. El original no se ha medido, así que ese total solo vale para esta versión. Las dos aperturas se midieron a mano, una sola vez.</p>
+      <h3 class="so">Conclusiones</h3>
+      <div class="ends">
+        <p><b>Las búsquedas repetidas tardan la mitad o menos</b> en las dos pruebas.</p>
+        <p><b>La primera búsqueda depende de la opción.</b> Preparada, tarda 0,24 s frente a 1,25 s en Docker. Sin preparar es más lenta: 3,22 s frente a 1,51 s.</p>
+        <p><b>Prepararla tiene un coste.</b> En esa prueba, Immich arrancó 5 s más tarde que en Docker y ocupó un 12 % más de memoria en reposo.</p>
+        <p><b>No todo se debe a quitar Docker.</b> Aquí la búsqueda usó la gráfica Intel y en Docker, por lo que indican sus archivos, el procesador. También cambian las versiones de Immich y PostgreSQL.</p>
+      </div>
+      <p class="method">Medido el 30/12/2026 en un Intel Core i7-8565U con 16 GB de RAM y 6947 fotos y vídeos. Mediana de 3 rondas; bajo cada barra, la más baja y la más alta. Docker: Immich 4.0.0 y PostgreSQL 14.19. Sin Docker: Immich 4.0.1 y PostgreSQL 19. Compara cada prueba con su propio Docker, no una con otra. El arranque se midió con Docker Desktop y WSL ya abiertos. La memoria no incluye Docker Desktop ni Pinokio, y puede faltar la que reserva la gráfica. <a href="https://github.com/RafaelReyesCarmona/immich-pinokio#resultado-en-un-pc-real">Ver las tablas completas</a> o <a href="https://github.com/RafaelReyesCarmona/immich-pinokio#medir-la-velocidad-frente-a-docker">medirlo en tu PC</a>.</p>
+    </div>
+  </section>
+
   <section class="details" id="detalles">
     <div class="wrap">
       <h2>Lo que conviene saber</h2>
@@ -150,7 +198,7 @@ Instalado Immich v4.0.1 (reconocimiento: openvino)
       </div>
       <div class="tested">
         <div><h3>Probado en un Windows real</h3><p>Instalación en una Ubuntu 24.04 que ya existía, importación desde Immich 4.0.0 y arranque de Immich 4.0.1.</p></div>
-        <div><h3>Aún sin probar en Windows</h3><p>Crear una distribución WSL propia, las tarjetas NVIDIA y si OpenVINO llega a usar la gráfica Intel. Si lo pruebas, <a href="https://github.com/RafaelReyesCarmona/immich-pinokio/issues">cuenta cómo te ha ido</a>.</p></div>
+        <div><h3>Aún sin probar en Windows</h3><p>Crear una distribución WSL propia, las tarjetas NVIDIA y, con la gráfica Intel, el reconocimiento de imágenes y caras. La búsqueda por texto sí la usa. Si lo pruebas, <a href="https://github.com/RafaelReyesCarmona/immich-pinokio/issues">cuenta cómo te ha ido</a>.</p></div>
       </div>
     </div>
   </section>
