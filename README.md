@@ -37,6 +37,10 @@ Necesitas Windows 10 u 11 de 64 bits, 6 GB de RAM o más, y unos 10 GB libres ad
 
    <img src="docs/img/immich-en-marcha.png" alt="Immich en marcha, con Abrir Immich, Terminal y Detener en el menú" width="760">
 
+   Tras importar, tus fotos aparecen como estaban en Docker, con sus lugares y la búsqueda.
+
+   <img src="docs/img/biblioteca-importada.jpg" alt="Immich después de la importación, con las fotos de la ciudad de Burgos" width="760">
+
 La primera vez que uses la búsqueda o las caras se descargan los modelos de IA que falten (hasta 2,5 GB). Si esa descarga se corta, detén e inicia Immich.
 
 ## Compartir una distribución WSL con otras aplicaciones
