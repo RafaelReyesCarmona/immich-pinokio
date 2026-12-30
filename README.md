@@ -196,7 +196,7 @@ Medido en Windows con un Intel Core i7-8565U, 16 GB de RAM y 6947 fotos y vídeo
 
 - **Las versiones de Immich y PostgreSQL son distintas**, así que las diferencias no se deben solo a quitar Docker.
 - **El nuevo usó la gráfica Intel para la búsqueda; Docker, por lo que indican los archivos de su modelo, el procesador.** Eso encaja con que, sin [prepararla al arrancar](#preparar-la-búsqueda-al-arrancar), la primera búsqueda tarde más, y las siguientes menos.
-- El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, y abrir [Pinokio con icono de bandeja](https://github.com/RafaelReyesCarmona/pinokio), 10 s; los dos medidos a mano una sola vez. Sumando el arranque de Immich de cada tabla, son unos 41 s con Docker y 31 s sin él en la primera, y unos 37 s y 28 s en la segunda.
+- El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, y abrir [Pinokio con icono de bandeja](https://github.com/RafaelReyesCarmona/pinokio), 10 s; los dos medidos a mano una sola vez. Es una versión modificada de Pinokio que arranca antes; el original no se ha medido, así que las sumas siguientes solo valen para esta versión. Sumando el arranque de Immich de cada tabla, son unos 41 s con Docker y 31 s sin él en la primera, y unos 37 s y 28 s en la segunda.
 - Las miniaturas y la búsqueda repetida se miden tras una pasada previa.
 - La memoria suma los procesos de Immich, sin contar Docker Desktop ni Pinokio. Puede faltar la que reserva la gráfica, así que parte del ahorro después de usarlo podría deberse a eso.
 
