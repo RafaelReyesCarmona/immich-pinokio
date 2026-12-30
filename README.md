@@ -172,9 +172,10 @@ El resultado queda en `cache/medicion.md`. Al terminar, los dos Immich quedan ce
 Medido el 30/12/2026 en Windows con un Intel Core i7-8565U, 16 GB de RAM y 6947 fotos y vídeos, con OpenVINO en los dos. Mediana de 3 rondas, alternando el orden; entre paréntesis, la más baja y la más alta. «Sin diferencia clara» significa que los resultados se solapan.
 
 - **Las versiones de Immich y PostgreSQL son distintas**, así que las diferencias no se deben solo a quitar Docker.
+- **El nuevo usó la gráfica Intel para la búsqueda; Docker, por lo que indican los archivos de su modelo, el procesador.** Eso encaja con que la primera búsqueda tarde más, porque hay que preparar la gráfica, y las siguientes menos. Para evitar esa espera, añade `MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL=` y el nombre de tu modelo de búsqueda en **Configuración**; a cambio, Immich ocupa más memoria en reposo.
 - El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, medidos a mano una sola vez. Falta medir lo que tarda en abrirse Pinokio.
 - Las miniaturas y la búsqueda repetida se miden tras una pasada previa.
-- La memoria suma los procesos de Immich, sin contar Docker Desktop ni Pinokio.
+- La memoria suma los procesos de Immich, sin contar Docker Desktop ni Pinokio. Puede faltar la que reserva la gráfica, así que parte del ahorro después de usarlo podría deberse a eso.
 
 ## Tarjeta gráfica
 
@@ -182,7 +183,7 @@ Medido el 30/12/2026 en Windows con un Intel Core i7-8565U, 16 GB de RAM y 6947 
 
 - `auto`: NVIDIA si WSL la detecta y, si no, el procesador.
 - `cuda`: NVIDIA. Basta con el controlador normal de Windows.
-- `openvino`: gráfica Intel. Si WSL no la ve, usa el procesador.
+- `openvino`: gráfica Intel. Si WSL no la ve, usa el procesador. Comprobado en un i7-8565U con la búsqueda por texto.
 - `cpu` u `off`: solo procesador, o sin reconocimiento.
 
 Los vídeos se convierten con el procesador. [Immich no admite Quick Sync en WSL2](https://docs.immich.app/features/hardware-transcoding), así que la importación desactiva Quick Sync y VAAPI si los tenías.
@@ -199,7 +200,7 @@ Los vídeos se convierten con el procesador. [Immich no admite Quick Sync en WSL
 
 - **En un Windows real**, con Pinokio y Docker Desktop: instalación en una distribución Ubuntu 24.04 ya existente, importación desde Immich 4.0.0 con 6975 fotos y vídeos en una carpeta de Windows, y arranque de Immich 4.0.1 con la versión OpenVINO del reconocimiento.
 - **En Ubuntu 24.04, simulando `wsl.exe` y `docker`**: parada, actualización, reinstalación, subida de fotos y vídeo, caras, búsqueda inteligente e importación desde Immich 2.7.5 con las fotos en un volumen.
-- **Sin probar**: creación de una distribución propia en Windows, tarjetas NVIDIA y si OpenVINO llega a usar la gráfica Intel desde WSL2.
+- **Sin probar**: creación de una distribución propia en Windows, tarjetas NVIDIA y, con la gráfica Intel, el reconocimiento de imágenes y caras (la búsqueda por texto sí la usa).
 
 ## Desarrollo
 
