@@ -33,7 +33,7 @@ load_env_file "$REPO/versions.env"
 if [[ -f $REPO/config.env ]]; then load_env_file "$REPO/config.env"; else load_env_file "$REPO/config.example.env"; fi
 SERVER_PORT=${IMMICH_INTERNAL_PORT:-12283}
 # valores del lanzador, que no se pasan a Immich
-LAUNCHER_KEYS=' IMMICH_PORT IMMICH_HOST LAN_ACCESS UPLOAD_LOCATION EXTERNAL_LIBRARIES ML_DEVICE WSL_DISTRO IMMICH_VERSION POSTGRES_TAG DB_HOSTNAME DB_PORT DB_URL DB_USERNAME DB_PASSWORD DB_DATABASE_NAME DB_DATA_LOCATION REDIS_HOSTNAME REDIS_PORT REDIS_PASSWORD PATH HOME '
+LAUNCHER_KEYS=' IMMICH_PORT IMMICH_HOST LAN_ACCESS UPLOAD_LOCATION EXTERNAL_LIBRARIES ML_DEVICE PRELOAD_SEARCH WSL_DISTRO IMMICH_VERSION POSTGRES_TAG DB_HOSTNAME DB_PORT DB_URL DB_USERNAME DB_PASSWORD DB_DATABASE_NAME DB_DATA_LOCATION REDIS_HOSTNAME REDIS_PORT REDIS_PASSWORD PATH HOME '
 
 to_linux_path() {
   case $1 in
@@ -349,6 +349,24 @@ start_database() {
   echo "${CFG[POSTGRES_TAG]%%-*}" >"$VAR/postgres/PG_MAJOR"
 }
 
+prepare_preload() { # elige qué modelo de búsqueda se carga al arrancar; nunca impide que Immich arranque
+  local key=MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL name revision
+  if [[ -z ${CFG[$key]:-} ]]; then
+    [[ ${CFG[PRELOAD_SEARCH]:-no} =~ ^([Yy][Ee][Ss]|[Ss][IiÍí]|[Tt][Rr][Uu][Ee]|1)$ ]] || return 0
+    # el modelo elegido en Immich o, si no se ha cambiado, el que trae de serie
+    name=$(pg_tool psql -d immich -Atc "select value #>> '{machineLearning,clip,modelName}' from system_metadata where key = 'system-config'" 2>/dev/null || true)
+    [[ -n $name ]] || name=$(sed -n "s/.*modelName: '\([^']*__[^']*\)'.*/\1/p" "$ROOTFS/server/usr/src/app/server/dist/dtos/config.dto.js" 2>/dev/null | head -n1 || true)
+    revision=${CFG[MACHINE_LEARNING_MODEL_REVISION]:-$(sed -n 's/.*model_revision: str = "\(.*\)".*/\1/p' "$ROOTFS/ml/usr/src/immich_ml/config.py" 2>/dev/null || true)}
+    # sin descargar, el reconocimiento no arrancaría si no hay internet
+    if [[ -z $name || -z $revision || ! -s $VAR/models/clip/${name##*/}/$revision/textual/model.onnx ]]; then
+      log "La búsqueda no se prepara al arrancar: su modelo aún no está descargado. Haz una búsqueda y se preparará la próxima vez."
+      return 0
+    fi
+    CFG[$key]=$name
+  fi
+  log "Preparando la búsqueda al arrancar con el modelo ${CFG[$key]}"
+}
+
 cmd_start() {
   if [[ -d $RUN ]]; then log "Immich ya estaba en marcha; se reinicia"; (cmd_stop); fi
   prepare_run
@@ -364,7 +382,7 @@ cmd_start() {
   log "Iniciando base de datos y cola de trabajos"
   start_service redis
   start_database
-  if [[ -e $ROOTFS/ml ]]; then start_service ml; fi
+  if [[ -e $ROOTFS/ml ]]; then prepare_preload; start_service ml; fi
   log "Iniciando Immich $(rootfs_env server IMMICH_SOURCE_REF) (tras migrar o actualizar puede tardar)"
   tail -n 0 -F "$VAR/logs/server.log" 2>/dev/null </dev/null &
   HELPERS+=($!)

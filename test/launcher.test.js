@@ -66,10 +66,20 @@ test('la comparación no afirma diferencias que las medidas no muestran', () => 
   assert.equal(difference([5, 5.5, 6], [10, 11, 12]), '100 % más')
   assert.equal(difference([10, 11, 12], [9, 10.5, 11]), 'sin diferencia clara')
 })
+test('la búsqueda al arrancar respeta la línea añadida a mano', () => {
+  const { preloads } = require('../windows/bridge.js')
+  assert.ok(preloads({ MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: 'ViT-B-32__openai', PRELOAD_SEARCH: 'no' }))
+  assert.ok(preloads({ PRELOAD_SEARCH: 'yes' }))
+  assert.ok(!preloads({ MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: '', PRELOAD_SEARCH: 'no' }))
+  assert.ok(!preloads({}))
+})
 test('no abre el Immich de Docker a la hora de sus tareas nocturnas', () => {
   const at = (time) => new Date(`2026-12-30T${time}:00Z`)
   for (const time of ['23:30', '00:05', '01:45']) assert.ok(riskyTime(at(time), 'UTC'), time)
   for (const time of ['19:00', '00:30', '03:00']) assert.ok(!riskyTime(at(time), 'UTC'), time)
   assert.ok(riskyTime(at('22:45'), 'Europe/Madrid'))
   assert.ok(riskyTime(at('23:30'), 'Zona/Inventada'))
+})
+test('las ventanas propias no cuelgan del terminal de Pinokio, que las cerraría', () => {
+  for (const file of ['config.js', 'medir.js']) assert.match(require(`../${file}`).run[0].params.message, /^cmd \/c start "[^"]*" /, file)
 })

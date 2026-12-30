@@ -147,7 +147,9 @@ async function distros() {
   if (!items.some((item) => item.value === OWN_DISTRO)) items.push({ value: OWN_DISTRO, text: 'Crear una nueva solo para Immich (ocupa unos 2 GB más)' })
   // el formulario marca la primera opción: la recomendada va delante
   items.sort((a, b) => Number(b === best) - Number(a === best))
-  writeCache('distros.json', { items, default: items[0].value })
+  const preload = [{ value: 'no', text: 'No, con la primera búsqueda' }, { value: 'yes', text: 'Sí, al iniciar Immich' }]
+  if (preloads(config())) preload.reverse()
+  writeCache('distros.json', { items, default: items[0].value, preload })
 }
 async function ensureDistro() {
   requireWsl()
@@ -191,6 +193,18 @@ function lanAddresses() {
 }
 
 // ---------- órdenes ----------
+const PRELOAD_MODEL = 'MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL' // variable oficial; quien la ponga a mano manda
+const preloads = (cfg) => Boolean(cfg[PRELOAD_MODEL]) || /^(yes|si|sí|true|1)$/i.test(cfg.PRELOAD_SEARCH || '')
+function setPreload(choice) {
+  setConfig('PRELOAD_SEARCH', choice)
+  if (choice === 'no' && config()[PRELOAD_MODEL]) setConfig(PRELOAD_MODEL, '')
+}
+async function preload() {
+  const choice = answer('IMMICH_CHOICE_PRELOAD')
+  if (!/^(yes|no)$/.test(choice)) return log('No se ha cambiado nada.')
+  setPreload(choice)
+  log(choice === 'yes' ? 'La búsqueda se preparará la próxima vez que inicies Immich.' : 'La búsqueda se preparará al usarla por primera vez.')
+}
 async function install() {
   const fresh = !config().WSL_DISTRO
   if ('IMMICH_CHOICE_DISTRO' in process.env && !answer('IMMICH_CHOICE_DISTRO')) fail('No has elegido dónde instalar Immich. Vuelve a pulsar Instalar.')
@@ -204,6 +218,9 @@ async function install() {
     }
   }
   setConfig('WSL_DISTRO', DISTRO)
+  // en una reinstalación, el "no" que viene marcado no anula lo que guardaba la configuración recuperada
+  const choice = answer('IMMICH_CHOICE_PRELOAD')
+  if (choice === 'yes' || (choice === 'no' && !fresh)) setPreload(choice)
   if (config().ML_DEVICE === 'auto') { // la misma aceleración que en Docker, para no descargar dos versiones
     try {
       const { device } = examine('')
@@ -537,11 +554,11 @@ async function migrate() {
 
 module.exports = {
   windowsPath, parseDistros, supported, parseEnv, answer,
-  CACHE, log, fail, wait, config, publicPort, writeCache, capture, captureCtl, docker, psql, examine,
+  CACHE, log, fail, wait, config, publicPort, writeCache, capture, captureCtl, docker, psql, examine, envOf, setPreload, preloads,
   captureStatus: () => capture(WSL, ctl('status')).out,
 }
 const measure = () => { requireInstalled(); return require('./measure.js').measure() }
-const commands = { measure, distros, install, uninstall, inspect, library, start, stop, update, backup: async () => { requireInstalled(); await runCtl('backup') } }
+const commands = { measure, preload, distros, install, uninstall, inspect, library, start, stop, update, backup: async () => { requireInstalled(); await runCtl('backup') } }
 if (require.main === module) {
   const command = commands[process.argv[2]]
   if (!command) {

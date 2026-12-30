@@ -68,6 +68,7 @@ Medido el ${result.date} en ${result.machine}. Mediana de ${result.rounds} ronda
 
 - **Las versiones de Immich y PostgreSQL son distintas**, así que la diferencia no se debe solo a quitar Docker.
 - Biblioteca: ${docker.assets} fotos y vídeos en Docker y ${wsl.assets} sin Docker. Reconocimiento: ${docker.device} en Docker y ${wsl.device} sin Docker.
+- Búsqueda preparada al arrancar: ${docker.preload ? 'sí' : 'no'} en Docker y ${wsl.preload ? 'sí' : 'no'} sin Docker.
 - El arranque se mide con Docker Desktop y WSL ya abiertos. No incluye lo que tarda en abrirse Docker Desktop.
 - Miniaturas y búsqueda repetida se miden tras una pasada previa, con los datos ya en memoria.
 - La memoria suma los procesos de Immich. No incluye Docker Desktop ni la ventana de Pinokio.
@@ -173,6 +174,7 @@ function dockerSystem(plan) {
     name: 'Immich de Docker',
     base: `http://127.0.0.1:${plan.port}`,
     device: { openvino: 'OpenVINO', cuda: 'CUDA' }[plan.device] || (plan.ml ? 'procesador' : 'desactivado'),
+    preload: Boolean(plan.ml && bridge.envOf(plan.ml).MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL),
     samples: {},
     prepare() {},
     async start() {
@@ -223,6 +225,7 @@ function wslSystem() {
       const ready = await untilReady(this.base, () => {
         if (!running) fail(`El Immich sin Docker no ha arrancado. El motivo está en ${LOG_FILE}`)
       })
+      this.preload = fs.readFileSync(LOG_FILE, 'utf8').includes('Preparando la búsqueda al arrancar')
       return (ready - begin) / 1000
     },
     memory: () => Number(bridge.captureCtl('memory')),
@@ -384,7 +387,7 @@ Voy a abrir y cerrar por turnos tu Immich de Docker y el nuevo, ${ROUNDS + 1} ve
     }
   } finally { docker.restore() }
 
-  const pick = ({ version, postgres, device, assets, samples }) => ({ version, postgres, device, assets, samples })
+  const pick = ({ version, postgres, device, preload, assets, samples }) => ({ version, postgres, device, preload, assets, samples })
   const result = {
     date: new Date().toLocaleDateString('es-ES'),
     machine: `${os.cpus()[0]?.model.trim() || 'procesador desconocido'}, ${Math.round(os.totalmem() / 2 ** 30)} GB de RAM`,

@@ -148,6 +148,12 @@ Haz copias de seguridad de la carpeta de fotos además de la base de datos: una 
 
 Detén Immich y pulsa **Actualizar**. Primero copia la base de datos y después descarga la última versión 4.x. Immich no permite volver a una versión anterior.
 
+## Preparar la búsqueda al arrancar
+
+La primera búsqueda tras iniciar Immich tarda más, porque antes hay que cargar su modelo de IA. Puedes elegir al instalar, o después con **Búsqueda al arrancar**, que se cargue al iniciar Immich. A cambio, ocupa más memoria mientras está en marcha: unos 200 MB más en una prueba sin tarjeta gráfica.
+
+Se guarda en `PRELOAD_SEARCH` y usa el modelo que tengas elegido en Immich. Si aún no está descargado, haz una búsqueda y se preparará la próxima vez. Si prefieres fijar el modelo, añade `MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL=` y su nombre en **Configuración**.
+
 ## Medir la velocidad frente a Docker
 
 Si importaste tu Immich de Docker, **Medir velocidad** compara los dos en tu PC y genera una tabla: arranque, carga de miniaturas, búsqueda y memoria. Los abre y cierra por turnos, nunca a la vez, y tarda unos minutos.
@@ -172,8 +178,8 @@ El resultado queda en `cache/medicion.md`. Al terminar, los dos Immich quedan ce
 Medido el 30/12/2026 en Windows con un Intel Core i7-8565U, 16 GB de RAM y 6947 fotos y vídeos, con OpenVINO en los dos. Mediana de 3 rondas, alternando el orden; entre paréntesis, la más baja y la más alta. «Sin diferencia clara» significa que los resultados se solapan.
 
 - **Las versiones de Immich y PostgreSQL son distintas**, así que las diferencias no se deben solo a quitar Docker.
-- **El nuevo usó la gráfica Intel para la búsqueda; Docker, por lo que indican los archivos de su modelo, el procesador.** Eso encaja con que la primera búsqueda tarde más, porque hay que preparar la gráfica, y las siguientes menos. Para evitar esa espera, añade `MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL=` y el nombre de tu modelo de búsqueda en **Configuración**; a cambio, Immich ocupa más memoria en reposo.
-- El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, medidos a mano una sola vez. Falta medir lo que tarda en abrirse Pinokio.
+- **El nuevo usó la gráfica Intel para la búsqueda; Docker, por lo que indican los archivos de su modelo, el procesador.** Eso encaja con que la primera búsqueda tarde más, porque hay que preparar la gráfica, y las siguientes menos. Se midió sin [preparar la búsqueda al arrancar](#preparar-la-búsqueda-al-arrancar).
+- El arranque se mide con Docker Desktop y WSL ya abiertos. Abrir Docker Desktop tardó además 24 s en ese PC, y abrir [Pinokio con icono de bandeja](https://github.com/RafaelReyesCarmona/pinokio), 10 s; los dos medidos a mano una sola vez. Sumando el arranque de Immich, son unos 41 s con Docker y unos 31 s sin él.
 - Las miniaturas y la búsqueda repetida se miden tras una pasada previa.
 - La memoria suma los procesos de Immich, sin contar Docker Desktop ni Pinokio. Puede faltar la que reserva la gráfica, así que parte del ahorro después de usarlo podría deberse a eso.
 
