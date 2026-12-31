@@ -142,7 +142,35 @@ Al iniciar, el terminal muestra la dirección para la aplicación móvil, por ej
 
 **Quitar programas** libera unos 4 GB y conserva las fotos y la base de datos. Borrar la aplicación en Pinokio tampoco borra tus datos: al reinstalarla en la misma distribución se recuperan junto con la configuración.
 
-Haz copias de seguridad de la carpeta de fotos además de la base de datos: una sin la otra no basta.
+Haz copias de seguridad de la carpeta de fotos además de la base de datos: una sin la otra no basta. Para eso está [Fotos y discos](#copiar-las-fotos-o-cambiarlas-de-disco).
+
+## Copiar las fotos o cambiarlas de disco
+
+Con Immich detenido, abre **Fotos y discos** en el menú. Cada opción muestra los discos conectados, su espacio libre y las copias que encuentra, y pregunta antes de hacer nada.
+
+| Opción | Qué hace |
+| --- | --- |
+| **Copiar a otro disco** | Copia toda la carpeta de fotos, por ejemplo a `E:\Immich-copia`. Si la repites, solo copia lo nuevo y lo que haya cambiado |
+| **Restaurar una copia** | Copia las fotos de vuelta, a la carpeta de siempre o a otra, y Immich pasa a usarla |
+| **Cambiar la carpeta de fotos** | Copia las fotos a la carpeta nueva y la usa desde entonces, o usa una carpeta que ya las tenga |
+
+**Si conectas los dos discos a la vez**, basta con **Cambiar la carpeta de fotos**.
+
+**Si vas a sustituir un disco por otro:**
+
+1. Pulsa **Copiar base de datos** y después **Copiar a otro disco**, a un disco externo. La copia de la base de datos va dentro.
+2. Apaga el PC, cambia el disco y dale una letra en Windows.
+3. Conecta el disco externo, pulsa **Restaurar una copia** y elige dónde. Puede ser la carpeta de siempre, si el disco nuevo tiene la misma letra.
+4. Pulsa **Iniciar** y comprueba tus fotos antes de borrar nada.
+
+Ten en cuenta:
+
+- **Nunca se borran fotos**, ni las originales ni las de la copia. Por eso, lo que borres en Immich sigue en la copia.
+- Si se corta, repite la misma opción: sigue por donde iba. Immich no arranca con una restauración a medias. Si no puedes terminarla, borra `immich-copia.json` de esa carpeta y arrancará con lo que haya.
+- Antes de cambiar de carpeta se comprueba que contiene las fotos de tu base de datos. La copia se verifica por número y tamaño de los archivos.
+- La base de datos en uso está dentro de WSL. Si también cambias el disco de Windows, restáurala desde la copia que hay en `backups`, en Immich.
+- Las bibliotecas externas no se incluyen.
+- El Immich de Docker sigue apuntando a la carpeta anterior.
 
 ## Actualizar
 
@@ -223,12 +251,14 @@ Los vídeos se convierten con el procesador. [Immich no admite Quick Sync en WSL
 
 - **En un Windows real**, con Pinokio y Docker Desktop: instalación en una distribución Ubuntu 24.04 ya existente, importación desde Immich 4.0.0 con 6975 fotos y vídeos en una carpeta de Windows, y arranque de Immich 4.0.1 con la versión OpenVINO del reconocimiento.
 - **En Ubuntu 24.04, simulando `wsl.exe` y `docker`**: parada, actualización, reinstalación, subida de fotos y vídeo, caras, búsqueda inteligente e importación desde Immich 2.7.5 con las fotos en un volumen.
-- **Sin probar**: creación de una distribución propia en Windows, tarjetas NVIDIA y, con la gráfica Intel, el reconocimiento de imágenes y caras (la búsqueda por texto sí la usa).
+- **En la misma simulación**: copia de las fotos, restauración en un disco vacío, cambio de carpeta y reanudación de una copia cortada.
+- **Sin probar**: copia y restauración de fotos en un Windows real, creación de una distribución propia en Windows, tarjetas NVIDIA y, con la gráfica Intel, el reconocimiento de imágenes y caras (la búsqueda por texto sí la usa).
 
 ## Desarrollo
 
 - `wsl/immichctl`: instala y ejecuta Immich dentro de Linux.
 - `windows/bridge.js`: elige o crea la distribución, abre el puerto a la red, revisa Docker e importa.
+- `windows/photos.js`: copia las fotos, las restaura y cambia su carpeta.
 - `windows/measure.js`: compara la velocidad con el Immich de Docker.
 - `versions.env`: versiones y sumas de comprobación fijadas.
 - `node --test test/launcher.test.js`: pruebas rápidas del lanzador.

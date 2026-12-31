@@ -35,9 +35,24 @@ SERVER_PORT=${IMMICH_INTERNAL_PORT:-12283}
 # valores del lanzador, que no se pasan a Immich
 LAUNCHER_KEYS=' IMMICH_PORT IMMICH_HOST LAN_ACCESS UPLOAD_LOCATION EXTERNAL_LIBRARIES ML_DEVICE PRELOAD_SEARCH WSL_DISTRO IMMICH_VERSION POSTGRES_TAG DB_HOSTNAME DB_PORT DB_URL DB_USERNAME DB_PASSWORD DB_DATABASE_NAME DB_DATA_LOCATION REDIS_HOSTNAME REDIS_PORT REDIS_PASSWORD PATH HOME '
 
+mount_drive() { # mount_drive LETRA: WSL solo ve por sí mismo los discos conectados antes de que arrancara
+  local letter=${1,,}
+  [[ -d /usr/lib/wsl ]] && ! mountpoint -q "/mnt/$letter" || return 0
+  mkdir -p "/mnt/$letter"
+  mount -t drvfs "${letter^^}:" "/mnt/$letter" 2>/dev/null || rmdir "/mnt/$letter" 2>/dev/null || true
+}
 to_linux_path() {
+  local folder
   case $1 in
-    [A-Za-z]:* | \\\\*) wslpath -a "${1//\\//}" ;;
+    [A-Za-z]:*)
+      folder=$(wslpath -a "${1//\\//}" 2>/dev/null || true)
+      if [[ ! -d $folder ]]; then
+        mount_drive "${1:0:1}"
+        folder=$(wslpath -a "${1//\\//}") || die "WSL no ve el disco ${1:0:2}. Conéctalo; si ya lo está, ejecuta wsl --shutdown y vuelve a intentarlo."
+      fi
+      printf '%s\n' "$folder"
+      ;;
+    \\\\*) wslpath -a "${1//\\//}" ;;
     /*) printf '%s\n' "$1" ;;
     *) die "Ruta no válida: '$1'. Usa una ruta completa, por ejemplo D:\\Immich" ;;
   esac
@@ -337,7 +352,7 @@ prepare_run() {
   LIBRARY=$(library_dir "$LIBRARY")
   if [[ $LIBRARY == "$VAR/library" ]]; then mkdir -p "$LIBRARY"; fi
   # sin crearla: si el disco no está conectado, Immich empezaría sobre una carpeta vacía
-  [[ -d $LIBRARY ]] || die "No existe la carpeta de fotos ${CFG[UPLOAD_LOCATION]:-$LIBRARY}. Conecta el disco, o créala si es nueva."
+  [[ -d $LIBRARY ]] || die "No existe la carpeta de fotos ${CFG[UPLOAD_LOCATION]:-$LIBRARY}. Conecta el disco, restaura una copia en Fotos y discos, o crea la carpeta si es nueva."
   DB_SECRET=$(secret db) REDIS_SECRET=$(secret redis)
   rm -rf "${RUN:?}"
   mkdir -p "$RUN"
@@ -369,6 +384,10 @@ prepare_preload() { # elige qué modelo de búsqueda se carga al arrancar; nunca
 
 cmd_start() {
   if [[ -d $RUN ]]; then log "Immich ya estaba en marcha; se reinicia"; (cmd_stop); fi
+  # un disco a medio restaurar, o una copia: Immich no debe escribir ahí
+  if [[ -e $(library_dir)/immich-copia.json ]]; then
+    die "Las fotos de ${CFG[UPLOAD_LOCATION]:-$VAR/library} están a medias o son una copia de seguridad. Termina la restauración, o elige esa carpeta en Cambiar la carpeta de fotos."
+  fi
   prepare_run
   # copia junto a los datos, para recuperarla si se reinstala la aplicación
   if [[ -f $REPO/config.env ]]; then (umask 077; cp "$REPO/config.env" "$VAR/config.env"); fi
@@ -497,6 +516,35 @@ cmd_check_new() { # una biblioteca nueva no puede empezar sobre fotos que ya exi
     die "La carpeta ${1/#-/$dir} ya contiene archivos. Elige una vacía, o importa tu Immich de Docker si son sus fotos."
   writable "$dir"
 }
+cmd_check_folder() { # WSL ve la carpeta que ha creado Windows y puede escribir en ella
+  local dir
+  dir=$(library_dir "$1")
+  [[ -d $dir ]] || die "WSL no ve la carpeta $1. Ejecuta wsl --shutdown, que cierra todo lo que uses en WSL, y vuelve a intentarlo."
+  writable "$dir"
+}
+check_all_photos() { # check_all_photos DESTINO: en $LIBRARY o en el destino están las fotos que cita la base de datos
+  local path dest now='' total=0 missing=0 lost=0
+  [[ $(pg_tool psql -d immich -Atc "select to_regclass('public.asset') is not null") == t ]] || return 0
+  dest=$(library_dir "$1")
+  now=$(library_dir 2>/dev/null || true) # la carpeta en uso, si su disco sigue conectado
+  log "Comprobando que son las fotos de tu biblioteca"
+  while IFS= read -r path; do
+    case $path in
+      /data/*) path=${path#/data/} ;;
+      /usr/src/app/upload/*) path=${path#/usr/src/app/upload/} ;;
+      upload/*) path=${path#upload/} ;;
+      *) continue ;;
+    esac
+    total=$((total + 1))
+    if [[ -f $LIBRARY/$path || -f $dest/$path ]]; then continue; fi
+    missing=$((missing + 1))
+    if [[ -n $now && -f $now/$path ]]; then lost=$((lost + 1)); fi
+  done < <(pg_tool psql -d immich -Atc 'select "originalPath" from asset where not "isExternal"')
+  log "Fotos y vídeos en la base de datos: $total. Faltan en esa carpeta: $missing"
+  ((missing * 2 <= total)) || die "Falta más de la mitad: no parece una copia de esta biblioteca. No se ha cambiado nada."
+  ((lost == 0)) || die "$lost de ellos sí están en la carpeta que usa Immich ahora. Actualiza antes la copia, para no perderlos de vista. No se ha cambiado nada."
+  if ((missing)); then log "AVISO: esos $missing no están en la copia. Immich los seguirá mostrando, pero no podrá abrirlos."; fi
+}
 check_empty() {
   local users
   users=$(count_users)
@@ -575,6 +623,12 @@ case $command in
     with_database import_database "$1"
     ;;
   check-library) cmd_check_library "$1" ;;
+  check-folder) cmd_check_folder "$1" ;;
+  check-photos) # check-photos CARPETA DESTINO
+    LIBRARY=$1
+    with_database check_all_photos "$2"
+    ;;
+  library-path) wslpath -w "$VAR/library" ;; # vista desde Windows
   check-new) cmd_check_new "$1" ;;
   user-count) cmd_user_count ;;
   uninstall) cmd_uninstall ;;

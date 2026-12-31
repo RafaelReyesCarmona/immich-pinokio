@@ -13,6 +13,9 @@ module.exports = {
       ["library.js", "Preparando la biblioteca"],
       ["uninstall.js", "Quitando los programas"],
       ["backup.js", "Copiando la base de datos"],
+      ["fotos-copiar.js", "Copiando las fotos"],
+      ["fotos-restaurar.js", "Restaurando las fotos"],
+      ["fotos-mover.js", "Cambiando la carpeta de fotos"],
       ["stop.js", "Deteniendo"],
     ].find(([script]) => info.running(script))
     if (busy) return [{ default: true, icon: "fa-solid fa-terminal", text: busy[1], href: busy[0] }]
@@ -44,6 +47,14 @@ module.exports = {
       { default: true, icon: "fa-solid fa-power-off", text: "Iniciar", href: "start.js" },
       { icon: "fa-solid fa-rotate", text: "Actualizar", href: "update.js" },
       { icon: "fa-solid fa-database", text: "Copiar base de datos", href: "backup.js" },
+      {
+        icon: "fa-solid fa-hard-drive", text: "Fotos y discos",
+        menu: [
+          { icon: "fa-solid fa-copy", text: "Copiar a otro disco", href: "fotos-copiar.js" },
+          { icon: "fa-solid fa-clock-rotate-left", text: "Restaurar una copia", href: "fotos-restaurar.js" },
+          { icon: "fa-solid fa-folder-open", text: "Cambiar la carpeta de fotos", href: "fotos-mover.js" },
+        ],
+      },
       { icon: "fa-solid fa-stopwatch", text: "Medir velocidad", href: "medir.js" },
       { icon: "fa-solid fa-magnifying-glass", text: "Búsqueda al arrancar", href: "preload.js" },
       settings, uninstall,

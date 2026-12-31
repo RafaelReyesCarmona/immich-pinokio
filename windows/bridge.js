@@ -554,11 +554,13 @@ async function migrate() {
 
 module.exports = {
   windowsPath, parseDistros, supported, parseEnv, answer,
-  CACHE, log, fail, wait, config, publicPort, writeCache, capture, captureCtl, docker, psql, examine, envOf, setPreload, preloads,
+  CACHE, log, fail, wait, config, setConfig, publicPort, writeCache, capture, captureCtl, runCtl, human, html, slashes, docker, psql, examine, envOf, setPreload, preloads,
   captureStatus: () => capture(WSL, ctl('status')).out,
 }
 const measure = () => { requireInstalled(); return require('./measure.js').measure() }
-const commands = { measure, preload, distros, install, uninstall, inspect, library, start, stop, update, backup: async () => { requireInstalled(); await runCtl('backup') } }
+const photos = (action) => () => { requireInstalled(); return require('./photos.js')[action]() }
+const photoCommands = { 'photos-scan': photos('scan'), 'photos-copy': photos('copy'), 'photos-restore': photos('restore'), 'photos-move': photos('move') }
+const commands = { ...photoCommands, measure, preload, distros, install, uninstall, inspect, library, start, stop, update, backup: async () => { requireInstalled(); await runCtl('backup') } }
 if (require.main === module) {
   const command = commands[process.argv[2]]
   if (!command) {

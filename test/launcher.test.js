@@ -24,7 +24,7 @@ test('el menú ofrece la acción correcta en cada estado', async () => {
 })
 test('todos los scripts del menú existen', async () => {
   for (const state of [{ installed: false }, { library: false }, {}, { running: ['start.js'] }]) {
-    for (const item of await menu(state)) assert.ok(fs.existsSync(path.join(root, item.href)), item.href)
+    for (const item of (await menu(state)).flatMap((entry) => entry.menu || entry)) assert.ok(fs.existsSync(path.join(root, item.href)), item.href)
   }
 })
 test('Pinokio reconoce la dirección y no corta con los registros de Immich', () => {
@@ -79,6 +79,66 @@ test('no abre el Immich de Docker a la hora de sus tareas nocturnas', () => {
   for (const time of ['19:00', '00:30', '03:00']) assert.ok(!riskyTime(at(time), 'UTC'), time)
   assert.ok(riskyTime(at('22:45'), 'Europe/Madrid'))
   assert.ok(riskyTime(at('23:30'), 'Zona/Inventada'))
+})
+const photos = require('../windows/photos.js')
+const os = require('node:os')
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'immich-fotos-'))
+const write = (folder, name, text, time) => {
+  const file = path.join(folder, name)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, text)
+  if (time) fs.utimesSync(file, time, time)
+}
+test('la copia añade y actualiza, conserva fechas y no borra nada', async () => {
+  const [from, to] = [temp(), temp()]
+  write(from, 'upload/a.jpg', 'foto', 1e9)
+  write(from, 'library/año/b.jpg', 'nueva', 1.1e9)
+  write(to, 'library/año/b.jpg', 'vieja', 1e9)
+  write(to, 'upload/borrada.jpg', 'x')
+  await photos.sync(from, to, { replace: true })
+  assert.equal(fs.readFileSync(path.join(to, 'library/año/b.jpg'), 'utf8'), 'nueva')
+  assert.equal(fs.statSync(path.join(to, 'upload/a.jpg')).mtimeMs, 1e12)
+  assert.ok(fs.existsSync(path.join(to, 'upload/borrada.jpg')))
+  let copied = false
+  await photos.sync(from, to, { replace: true, begin: () => { copied = true } })
+  assert.ok(!copied, 'la segunda vez no hay nada que copiar')
+})
+test('restaurar no reemplaza lo que ya está ni copia restos de la copia', async () => {
+  const [from, to] = [temp(), temp()]
+  write(from, 'upload/a.jpg', 'antigua', 1e9)
+  write(from, 'upload/c.jpg', 'c')
+  write(from, 'upload/d.jpg.immich-parcial', 'd')
+  write(from, photos.MARK, '{}')
+  write(to, 'upload/a.jpg', 'editada')
+  await photos.sync(from, to, { replace: false })
+  assert.equal(fs.readFileSync(path.join(to, 'upload/a.jpg'), 'utf8'), 'editada')
+  assert.deepEqual(fs.readdirSync(path.join(to, 'upload')).sort(), ['a.jpg', 'c.jpg'])
+  assert.ok(!fs.existsSync(path.join(to, photos.MARK)))
+})
+test('distingue una carpeta nueva, una copia, una biblioteca y otra cosa', () => {
+  const folder = temp()
+  assert.equal(photos.kind(path.join(folder, 'no-existe')), 'nueva')
+  assert.equal(photos.kind(folder), 'nueva')
+  write(folder, 'notas.txt', 'x')
+  assert.equal(photos.kind(folder), 'otra')
+  write(folder, 'upload/a.jpg', 'x')
+  assert.equal(photos.kind(folder), 'biblioteca')
+  write(folder, photos.MARK, '{"estado":"en cur')
+  assert.equal(photos.kind(folder), 'copia')
+  assert.notEqual(photos.readMark(folder).estado, 'completa')
+})
+test('entiende las carpetas de fotos escritas a mano', () => {
+  assert.equal(photos.parseFolder('"e:/Fotos/Immich/"'), 'e:\\Fotos\\Immich')
+  for (const bad of ['E:', 'E:\\', 'Fotos', '\\\\nas\\fotos']) assert.throws(() => photos.parseFolder(bad), undefined, bad)
+  assert.ok(photos.same('D:\\Immich', 'd:/immich/'))
+  assert.ok(photos.inside('D:\\Immich\\copia', 'd:\\immich'))
+  assert.ok(!photos.inside('D:\\Immich-copia', 'D:\\Immich'))
+})
+test('lista los discos con espacio, sea uno o varios', () => {
+  const disk = (DeviceID, DriveType, Size, FreeSpace) => ({ DeviceID, VolumeName: null, DriveType, FileSystem: 'NTFS', Size, FreeSpace })
+  assert.deepEqual(photos.parseDisks(JSON.stringify([disk('C:', 3, 10, 1), disk('E:', 3, 20, 9), disk('F:', 2, null, null), disk('G:', 5, 5, 0)])).map((item) => item.root), ['E:', 'C:'])
+  assert.equal(photos.parseDisks(JSON.stringify(disk('C:', 3, 10, 1))).length, 1)
+  assert.deepEqual(photos.parseDisks(''), [])
 })
 test('las ventanas propias no cuelgan del terminal de Pinokio, que las cerraría', () => {
   for (const file of ['config.js', 'medir.js']) assert.match(require(`../${file}`).run[0].params.message, /^cmd \/c start "[^"]*" /, file)
